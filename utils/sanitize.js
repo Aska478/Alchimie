@@ -177,6 +177,10 @@ function formatPostBody(raw, options = {}) {
   output = output.replace(/&lt;spoiler&gt;([\s\S]*?)&lt;\/spoiler&gt;/gi, '<details class="post-spoiler"><summary>Afficher le spoiler</summary>$1</details>');
   output = output.replace(/\[spoiler\]([\s\S]*?)\[\/spoiler\]/gi, '<details class="post-spoiler"><summary>Afficher le spoiler</summary>$1</details>');
   output = output.replace(/\[quote\]([\s\S]*?)\[\/quote\]/gi, '<blockquote>$1</blockquote>');
+  output = output.replace(
+    /\[suite-message\]/gi,
+    '<div class="post-message-continuation" role="separator"><span>Message ajouté à la suite</span></div>'
+  );
   output = output.replace(/\r?\n/g, '<br>');
   protectedMedia.replacements.forEach(({ token, html }) => {
     output = output.replaceAll(token, html);

@@ -8,11 +8,20 @@
 <div class="settings-grid">
   <section class="settings-block settings-wide">
     <h2>Personnalisation du profil</h2>
-    <form action="/compte/profil" method="POST" class="std-form">
-      <label for="avatar-url">Photo de profil ou GIF</label>
-      <input id="avatar-url" type="url" name="avatar_url" value="<%= currentUser.avatar_url || '' %>" placeholder="https://i.imgur.com/avatar.png">
-      <p class="field-hint">PNG/JPG : format carré. GIF animé : disponible à partir du rang Platine (5 000 points).</p>
-      <p class="field-hint">PNG/JPG : affichage carré. GIF : les formats plus hauts sont conservés.</p>
+    <form action="/compte/profil" method="POST" class="std-form" data-profile-form>
+      <label for="avatar-file">Photo de profil ou GIF</label>
+      <div class="avatar-upload-control" data-avatar-uploader>
+        <img class="avatar-upload-preview" src="<%= currentUser.avatar_url || '/images/default-avatar.jpeg' %>" alt="Aperçu de la photo de profil" data-avatar-preview>
+        <div class="avatar-upload-actions">
+          <input id="avatar-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden data-avatar-file>
+          <input type="hidden" name="avatar_url" value="<%= currentUser.avatar_url || '' %>" data-avatar-url>
+          <button class="btn-small" type="button" data-avatar-select>Choisir une image</button>
+          <button class="btn-small btn-secondary" type="button" data-avatar-remove>Utiliser l’avatar par défaut</button>
+          <p class="avatar-upload-status field-hint" role="status" aria-live="polite" data-avatar-status></p>
+        </div>
+      </div>
+      <p class="field-hint">PNG/JPG/WebP : image carrée de 128 à 2 048 px. Maximum 2 Mo.</p>
+      <p class="field-hint">GIF : disponible à partir du rang Platine, jusqu’à 1 024 × 1 600 px et 2 Mo.</p>
       <label for="profile-bg">Fond du profil - lien Imgur</label>
       <input id="profile-bg" type="url" name="profile_bg_url" value="<%= currentUser.profile_bg_url || '' %>" placeholder="https://i.imgur.com/fond.jpg">
       <label for="youtube-url">Musique YouTube</label>
@@ -20,7 +29,7 @@
       <label for="bio">Biographie</label>
       <textarea id="bio" name="bio" rows="8" maxlength="2000" placeholder="Présente-toi..."><%= currentUser.bio || '' %></textarea>
       <p class="field-hint">Mise en forme : &lt;g&gt;gras&lt;/g&gt;, &lt;i&gt;italique&lt;/i&gt;, &lt;s&gt;barré&lt;/s&gt;, &lt;u&gt;souligné&lt;/u&gt;, &lt;color=#7da4d6&gt;texte&lt;/color&gt;. Une image Imgur directe peut être collée seule ou entourée de [img] et [/img].</p>
-      <button class="btn" type="submit">Enregistrer le profil</button>
+      <button class="btn" type="submit" data-profile-save>Enregistrer le profil</button>
     </form>
   </section>
 
@@ -49,4 +58,5 @@
   </div>
 </div>
 
+<script src="/js/account.js" defer></script>
 <%- include('partials/footer') %>

@@ -185,7 +185,8 @@ forum/
 
 ## 7. Profils et médias
 
-Les avatars acceptent des URL HTTPS PNG/JPG/GIF. Le fond de profil doit être
-hébergé sur Imgur. La musique utilise un lien YouTube et est intégrée avec le
+Les avatars sont envoyés directement sur Alchimie : PNG/JPG/WebP carrés de
+128 à 2 048 px ou GIF réservé au rang Platine, avec une limite de 2 Mo et des
+quotas anti-abus. Le fond de profil doit être hébergé sur Imgur. La musique utilise un lien YouTube et est intégrée avec le
 domaine respectueux de la vie privée `youtube-nocookie.com`. La biographie
 accepte uniquement les balises documentées dans la page des paramètres.

@@ -31,7 +31,7 @@ const { getOnlineCount } = require('./utils/presence');
 const { needsPageChrome } = require('./utils/request');
 const { logSecurityEvent, securityRequestMonitor } = require('./utils/security');
 const { csrfProtection } = require('./middleware/csrf');
-const { rankForPoints } = require('./utils/points');
+const { isGifAvatar, rankForPoints } = require('./utils/points');
 
 const app = express();
 const PORT = Math.min(65535, Math.max(1, Number.parseInt(process.env.PORT, 10) || 3000));
@@ -214,6 +214,7 @@ app.use((req, res, next) => {
   res.locals.formatPostBody = formatPostBody;
   res.locals.formatPrivateMessageBody = formatPrivateMessageBody;
   res.locals.rankForPoints = rankForPoints;
+  res.locals.isGifAvatar = isGifAvatar;
   res.locals.onlineCount = needsPageChrome(req) ? getOnlineCount() : 0;
   res.locals.toast = req.session.toast || null;
   if (req.session.toast) delete req.session.toast;

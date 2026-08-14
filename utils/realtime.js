@@ -44,6 +44,7 @@ function publishPublicMessage(event) {
     threadId: Number(event.threadId),
     messageId: Number(event.messageId),
     senderId: Number(event.senderId),
+    updated: Boolean(event.updated),
   });
 }
 

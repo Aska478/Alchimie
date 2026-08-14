@@ -93,6 +93,7 @@
 
   const publicPanel = document.querySelector('[data-realtime-thread]');
   let refreshPublicMessages = null;
+  let refreshPublicMessage = null;
   if (publicPanel && 'EventSource' in window) {
     const threadId = Number(publicPanel.dataset.threadId);
     const messageList = publicPanel.querySelector('[data-realtime-message-list]');
@@ -101,6 +102,20 @@
     let refreshing = false;
     let refreshAgain = false;
     const updatePublicTyping = createTypingDisplay(publicPanel);
+
+    refreshPublicMessage = async (messageId) => {
+      const existing = document.getElementById(`post-${Number(messageId)}`);
+      if (!existing) return refreshPublicMessages?.();
+      const response = await fetch(`/t/${threadId}/message/${Number(messageId)}`, {
+        headers: { Accept: 'text/html' },
+        cache: 'no-store',
+      });
+      if (!response.ok) throw new Error('Actualisation du message impossible');
+      const template = document.createElement('template');
+      template.innerHTML = (await response.text()).trim();
+      const replacement = template.content.firstElementChild;
+      if (replacement) existing.replaceWith(replacement);
+    };
 
     refreshPublicMessages = async () => {
       if (refreshing) { refreshAgain = true; return; }
@@ -138,7 +153,8 @@
         const payload = JSON.parse(event.data);
         if (payload.kind === 'message') {
           updatePublicTyping({ userId: payload.senderId, active: false });
-          refreshPublicMessages();
+          if (payload.updated) refreshPublicMessage(payload.messageId).catch(() => {});
+          else refreshPublicMessages();
         } else if (payload.kind === 'typing') updatePublicTyping(payload);
       } catch { /* le prochain événement réessaiera */ }
     });
@@ -262,7 +278,21 @@
   const publicReplyForm = document.querySelector('[data-realtime-public-reply]');
   if (publicReplyForm) {
     const stopPublicTyping = attachTypingSender(publicReplyForm, `/flux/t/${publicPanel.dataset.threadId}/ecriture`);
-    submitRealtimeForm(publicReplyForm, () => refreshPublicMessages?.(), stopPublicTyping);
+    submitRealtimeForm(publicReplyForm, async (payload) => {
+      if (payload.isFollowing) {
+        const followForm = document.querySelector('[data-thread-follow-form]');
+        const followButton = followForm?.querySelector('[data-thread-follow-button]');
+        const followLabel = followForm?.querySelector('[data-thread-follow-label]');
+        const followIcon = followButton?.querySelector('.glyphicon');
+        if (followForm) followForm.action = `/t/${publicPanel.dataset.threadId}/ne-plus-suivre`;
+        followButton?.classList.add('btn-secondary');
+        if (followLabel) followLabel.textContent = 'Ne plus suivre';
+        followIcon?.classList.remove('glyphicon-eye-open');
+        followIcon?.classList.add('glyphicon-eye-close');
+      }
+      if (payload.merged) await refreshPublicMessage?.(payload.postId);
+      else await refreshPublicMessages?.();
+    }, stopPublicTyping);
   }
   const privateReplyForm = document.querySelector('[data-realtime-private-reply]');
   if (privateReplyForm) {

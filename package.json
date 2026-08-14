@@ -1,6 +1,6 @@
 {
   "name": "forum-avenoel-like",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Alchimie, forum communautaire web auto-hébergé",
   "main": "server.js",
   "scripts": {
@@ -11,6 +11,7 @@
     "backup": "node scripts/backup.js",
     "security:check": "node scripts/security-check.js",
     "performance:check": "node scripts/performance-check.js",
+    "test:v11": "node scripts/v11-check.js",
     "audit:http": "node scripts/http-check.js",
     "audit:local": "npm run security:check && npm run performance:check",
     "audit:release": "npm run audit:local && npm run audit:http"

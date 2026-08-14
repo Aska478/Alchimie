@@ -7,6 +7,7 @@
   <form action="/inscription" method="POST" class="std-form narrow">
     <label for="username">Pseudo</label>
     <input id="username" type="text" name="username" required value="<%= oldUsername %>" maxlength="20" autocomplete="username">
+    <p class="registration-mail-warning">Le mail de vérification peut tomber dans les spam/courriers indésirables de la boîte mail.</p>
     <label for="email">Adresse e-mail</label>
     <input id="email" type="email" name="email" required value="<%= oldEmail %>" maxlength="254" autocomplete="email">
     <label for="password">Mot de passe</label>

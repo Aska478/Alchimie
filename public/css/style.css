@@ -215,6 +215,7 @@ button, input, textarea, select { font: inherit; }
 .thread-table tr.thread-unread:hover { background: linear-gradient(90deg, rgba(118,31,43,.55), rgba(48,39,48,.85)) !important; }
 .thread-unread td { border-color: rgba(223,79,92,.35); }
 .thread-unread .thread-title { color: #ff858e; font-weight: 900; }
+.thread-mobile-meta { display: none; }
 .thread-table tr.thread-black,
 .thread-table tr.thread-black:nth-child(even) { background: linear-gradient(90deg, #111820, #18222e); }
 .thread-black .thread-title { color: #eef4fb; }
@@ -250,6 +251,7 @@ button, input, textarea, select { font: inherit; }
 .role-admin { color: var(--danger); }
 .role-moderator { color: #f0a45e; }
 .post-count, .post-points, .post-since { display: block; margin-top: 4px; }
+.post-mobile-identity { display: none; }
 .post-points { color: #b9c8d8; }
 .rank-name, .rank-badge { font-weight: 900; }
 .rank-badge { display: inline-flex; align-items: center; min-height: 22px; padding: 3px 8px; border: 1px solid currentColor; border-radius: 999px; background: rgba(11,18,26,.48); font-size: 10px; letter-spacing: .3px; text-transform: uppercase; }
@@ -268,6 +270,18 @@ button, input, textarea, select { font: inherit; }
 .post-meta-author { min-width: 0; display: grid; gap: 3px; }
 .post-meta-author > span { color: #aabbd2; }
 .post-meta-controls { display: flex; align-items: center; gap: 7px; }
+.post-message-continuation { position: relative; display: flex; align-items: center; gap: 10px; margin: 18px 0 13px; color: #91aac5; font-size: 9px; font-weight: 900; letter-spacing: .8px; text-transform: uppercase; }
+.post-message-continuation::before, .post-message-continuation::after { height: 1px; flex: 1 1 auto; background: linear-gradient(90deg, transparent, #54708d); content: ''; }
+.post-message-continuation::after { background: linear-gradient(90deg, #54708d, transparent); }
+.post-message-continuation span { flex: 0 0 auto; }
+
+.registration-mail-warning { margin: 7px 0 1px; padding: 10px 12px; border: 1px solid rgba(125,164,214,.45); border-radius: 8px; background: rgba(71,111,157,.18); color: #d7e9ff; font-size: 11px; line-height: 1.45; }
+
+.avatar-upload-control { display: grid; grid-template-columns: 112px minmax(0,1fr); align-items: center; gap: 16px; padding: 14px; border: 1px solid #405369; border-radius: 10px; background: #202b37; }
+.avatar-upload-preview { width: 112px; height: 112px; display: block; object-fit: cover; border: 2px solid #6f9fd0; border-radius: 10px; background: #17202a; }
+.avatar-upload-actions { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.avatar-upload-status { width: 100%; min-height: 18px; margin: 3px 0 0; }
+.avatar-upload-status.is-error { color: #ff9098; }
 .post-content { min-height: 68px; padding-top: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .post-signature { border-top: 1px dashed #646971; margin-top: 12px; padding-top: 8px; color: #b7bac0; font-size: 12px; }
 .post-actions { display: flex; gap: 10px; margin-top: 12px; font-size: 12px; }
@@ -1193,7 +1207,15 @@ button, input, textarea, select { font: inherit; }
   .forum-icon { width: 36px; height: 36px; flex-basis: 36px; border-radius: 8px; font-size: 18px; }
   .forum-name, .thread-title { font-size: 13px; overflow-wrap: anywhere; }
   .forum-desc { font-size: 10px; }
-  .forum-topic-list td:first-child { line-height: 1.35; }
+  .forum-topic-list { display: block; border-spacing: 0; }
+  .forum-topic-list thead { display: none; }
+  .forum-topic-list tbody { display: grid; gap: 8px; }
+  .forum-topic-list tr { display: block; overflow: hidden; border: 1px solid #364658; border-radius: 9px; background: #2b3744; }
+  .forum-topic-list tr:nth-child(even) { background: #303d4b; }
+  .forum-topic-list td:first-child { width: 100%; display: block; padding: 11px 12px; line-height: 1.35; }
+  .forum-topic-list .thread-title { font-size: 14px; line-height: 1.35; }
+  .thread-mobile-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 9px; margin: 5px 0 0 26px; color: #91a4b9; font-size: 9px; }
+  .thread-mobile-meta a { font-size: 10px; font-weight: 800; }
   .topic-list-icon { width: 20px; margin-right: 5px; }
   .private-inbox-table th:nth-child(2), .private-inbox-table td:nth-child(2) { width: 32%; font-size: 10px; }
   .private-inbox-table td:first-child { font-size: 11px; }
@@ -1216,19 +1238,23 @@ button, input, textarea, select { font: inherit; }
   .toolbar { gap: 8px; margin-bottom: 18px; }
   .toolbar .btn, .toolbar .inline-form > .btn { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
   .post { display: block; margin-bottom: 11px; }
-  .post-side { display: grid; grid-template-columns: 62px minmax(0,1fr); grid-template-rows: repeat(2,auto); align-items: center; column-gap: 11px; padding: 11px 12px; }
-  .post-side .avatar-status-post { grid-row: 1 / 3; margin: 0; }
-  .post-side .avatar, .post-side .post-avatar-image { grid-row: 1 / 3; width: 56px; height: 56px; margin: 0; border-radius: 8px; }
-  .post-side .post-avatar-gif { width: 56px; height: 64px; object-fit: contain; }
+  .post-side { display: grid; grid-template-columns: 74px minmax(0,1fr); grid-auto-rows: auto; align-items: center; column-gap: 12px; padding: 12px; }
+  .post-side .avatar-status-post { grid-column: 1; grid-row: 1 / 5; align-self: start; margin: 0; }
+  .post-side .avatar, .post-side .post-avatar-image { width: 68px; height: 68px; margin: 0; border-radius: 9px; }
+  .post-side .post-avatar-gif { width: 68px; height: 78px; object-fit: contain; }
+  .post-mobile-identity { grid-column: 2; display: grid; gap: 3px; min-width: 0; margin-bottom: 3px; }
+  .post-mobile-identity .post-username { max-width: 100%; overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
+  .post-mobile-identity > span { color: #91a4b9; font-size: 9px; }
+  .post-count, .post-points, .post-since { grid-column: 2; margin-top: 1px; }
   .post-username, .post-role { margin: 0; text-align: left; }
-  .post-count, .post-points, .post-since { margin-top: 1px; }
   .post-body { padding: 11px 12px 13px; }
   .post-meta { align-items: flex-start; gap: 8px; font-size: 10px; }
-  .post-meta-author { min-width: 0; }
+  .post-meta-author { display: none; }
   .post-meta-controls { flex: 0 0 auto; flex-wrap: wrap; justify-content: flex-end; }
   .post-moderation { gap: 3px; }
   .pill-action { min-width: 32px; min-height: 32px; padding: 4px 7px; }
   .post-content { min-height: 52px; padding-top: 10px; }
+  .post-content, .reply-context, .post-signature { overflow-wrap: anywhere; }
   .post-actions { min-height: 38px; align-items: center; flex-wrap: wrap; gap: 9px 14px; }
   .post-actions button, .post-actions a { min-height: 34px; display: inline-flex; align-items: center; }
   .reply-context small { white-space: normal; }
@@ -1283,6 +1309,10 @@ button, input, textarea, select { font: inherit; }
   .settings-gear { width: 44px; height: 44px; flex: 0 0 44px; }
   .inline-create { align-items: stretch; flex-direction: column; }
   .inline-create input, .inline-create select { width: 100%; }
+  .avatar-upload-control { grid-template-columns: 88px minmax(0,1fr); gap: 12px; padding: 11px; }
+  .avatar-upload-preview { width: 88px; height: 88px; }
+  .avatar-upload-actions { align-items: stretch; flex-direction: column; }
+  .avatar-upload-actions .btn-small { min-height: 42px; }
 
   .metric-grid, .developer-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .metric-grid article { padding: 14px; }
@@ -1363,6 +1393,9 @@ button, input, textarea, select { font: inherit; }
   .toolbar > a.btn, .toolbar > form .btn { width: 100%; padding-right: 8px; padding-left: 8px; text-align: center; }
   .post-meta { flex-direction: column; }
   .post-meta-controls { width: 100%; justify-content: space-between; }
+  .post-side { grid-template-columns: 66px minmax(0,1fr); column-gap: 10px; padding: 10px; }
+  .post-side .avatar, .post-side .post-avatar-image { width: 60px; height: 60px; }
+  .post-side .post-avatar-gif { width: 60px; height: 70px; }
   .post-content { font-size: 14px; }
   .reply-form { padding: 12px 10px; }
   .editor-toolbar button, .editor-color-picker > button { width: 38px; height: 38px; }

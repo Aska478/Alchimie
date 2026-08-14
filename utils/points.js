@@ -41,6 +41,19 @@ function isGifUrl(value) {
   }
 }
 
+function uploadedImageToken(value) {
+  return String(value || '').match(/^\/media\/([a-f0-9]{48})$/i)?.[1]?.toLowerCase() || '';
+}
+
+function isGifAvatar(value) {
+  if (isGifUrl(value)) return true;
+  const token = uploadedImageToken(value);
+  if (!token) return false;
+  return db.prepare(
+    "SELECT 1 FROM uploaded_images WHERE token = ? AND purpose = 'avatar' AND mime_type = 'image/gif'"
+  ).get(token) != null;
+}
+
 function canAccessBlackTopics(user) {
   return normalizePoints(user?.points) >= 100;
 }
@@ -57,7 +70,7 @@ function adjustPoints(userId, delta) {
   // Le droit au GIF disparaît si le solde repasse sous Platine. L'URL est
   // conservée dans le formulaire tant qu'elle est statique, mais un GIF ne
   // peut pas contourner le seuil après une perte de points.
-  if (user && !canUseGifAvatar(user) && isGifUrl(user.avatar_url)) {
+  if (user && !canUseGifAvatar(user) && isGifAvatar(user.avatar_url)) {
     db.prepare("UPDATE users SET avatar_url = '' WHERE id = ?").run(userId);
     user.avatar_url = '';
   }
@@ -70,6 +83,7 @@ module.exports = {
   adjustPoints,
   canAccessBlackTopics,
   canUseGifAvatar,
+  isGifAvatar,
   isGifUrl,
   normalizePoints,
   rankForPoints,

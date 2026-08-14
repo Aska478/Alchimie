@@ -9,13 +9,17 @@ const { MODERATION_ROLES, ADMIN_ROLES, canModerateTarget, logModeration, getActi
 const { recalculateContentCounters } = require('../utils/content');
 const { publishPublicMessage } = require('../utils/realtime');
 const {
-  POINT_RULES, adjustPoints, canAccessBlackTopics, rankForPoints,
+  POINT_RULES, adjustPoints, canAccessBlackTopics, isGifAvatar, rankForPoints,
 } = require('../utils/points');
 
 const router = express.Router();
 
 const POSTS_PER_PAGE = 20;
 const THREADS_PER_PAGE = 20;
+const POST_MERGE_WINDOW_SECONDS = Math.min(
+  900,
+  Math.max(30, Number.parseInt(process.env.POST_MERGE_WINDOW_SECONDS, 10) || 300)
+);
 const UNREAD_TRACKING_STARTED_AT = db.prepare(
   "SELECT value FROM site_settings WHERE key = 'unread_tracking_started_at'"
 ).get()?.value || '9999-12-31 23:59:59';
@@ -53,24 +57,36 @@ function getUnreadCount(threadId, lastReadPostId, staffView, unreadSince = '') {
   ).get(threadId, Math.max(0, Number(lastReadPostId) || 0), unreadSince, unreadSince).c;
 }
 
-function markThreadRead(userId, threadId, lastReadPostId) {
+function markThreadRead(userId, threadId, lastReadPostId, { activityRead = false } = {}) {
   if (!userId || !lastReadPostId) return;
+  const activityVersion = activityRead
+    ? Number(db.prepare('SELECT activity_version FROM threads WHERE id = ?').get(threadId)?.activity_version || 0)
+    : 0;
   db.prepare(
-    `INSERT INTO thread_reads (user_id, thread_id, last_read_post_id)
-     VALUES (?, ?, ?)
+    `INSERT INTO thread_reads (user_id, thread_id, last_read_post_id, last_read_activity_version)
+     VALUES (?, ?, ?, ?)
      ON CONFLICT(user_id, thread_id) DO UPDATE SET
        last_read_post_id = MAX(thread_reads.last_read_post_id, excluded.last_read_post_id),
+       last_read_activity_version = MAX(thread_reads.last_read_activity_version, excluded.last_read_activity_version),
        read_at = datetime('now')`
-  ).run(userId, threadId, lastReadPostId);
+  ).run(userId, threadId, lastReadPostId, activityVersion);
 }
 
 function decorateThreadReadState(req, threads) {
   if (!req.user) return;
   const staffView = isStaff(req);
+  const followStatement = db.prepare(
+    'SELECT 1 FROM thread_follows WHERE user_id = ? AND thread_id = ?'
+  );
   const readStatement = db.prepare(
-    'SELECT last_read_post_id FROM thread_reads WHERE user_id = ? AND thread_id = ?'
+    'SELECT last_read_post_id, last_read_activity_version FROM thread_reads WHERE user_id = ? AND thread_id = ?'
   );
   for (const thread of threads) {
+    thread.is_following = Boolean(followStatement.get(req.user.id, thread.id));
+    thread.unread_count = 0;
+    thread.first_unread_post_id = null;
+    thread.first_unread_page = null;
+    if (!thread.is_following) continue;
     const readState = readStatement.get(req.user.id, thread.id);
     const lastReadPostId = readState?.last_read_post_id || 0;
     const unreadSince = readState
@@ -78,8 +94,22 @@ function decorateThreadReadState(req, threads) {
       : (String(req.user.created_at || '') > UNREAD_TRACKING_STARTED_AT
         ? String(req.user.created_at)
         : UNREAD_TRACKING_STARTED_AT);
-    const firstUnread = getFirstUnreadPost(thread.id, lastReadPostId, staffView, unreadSince);
-    thread.unread_count = firstUnread ? getUnreadCount(thread.id, lastReadPostId, staffView, unreadSince) : 0;
+    let firstUnread = getFirstUnreadPost(thread.id, lastReadPostId, staffView, unreadSince);
+    const hasUnreadActivity = Number(readState?.last_read_activity_version || 0) < Number(thread.activity_version || 0);
+    if (!firstUnread && hasUnreadActivity) {
+      const visibility = staffView ? '' : 'AND posts.deleted_at IS NULL';
+      const precedingVisibility = staffView ? '' : 'AND preceding.deleted_at IS NULL';
+      firstUnread = db.prepare(
+        `SELECT posts.id,
+          (SELECT COUNT(*) FROM posts preceding
+           WHERE preceding.thread_id = posts.thread_id ${precedingVisibility}) AS position_in_thread
+         FROM posts WHERE posts.thread_id = ? ${visibility}
+         ORDER BY posts.id DESC LIMIT 1`
+      ).get(thread.id);
+    }
+    thread.unread_count = firstUnread
+      ? Math.max(1, getUnreadCount(thread.id, lastReadPostId, staffView, unreadSince))
+      : 0;
     thread.first_unread_post_id = firstUnread?.id || null;
     thread.first_unread_page = firstUnread
       ? Math.max(1, Math.ceil(firstUnread.position_in_thread / POSTS_PER_PAGE))
@@ -253,6 +283,9 @@ router.post('/f/:slug/nouveau-sujet', requireAuth, writeLimiter, (req, res) => {
   const tx = db.transaction(() => {
     const { lastInsertRowid: threadId } = insertThread.run(forum.id, req.user.id, title, isBlack ? 1 : 0);
     insertPost.run(threadId, req.user.id, body);
+    db.prepare(
+      'INSERT OR IGNORE INTO thread_follows (user_id, thread_id) VALUES (?, ?)'
+    ).run(req.user.id, threadId);
     db.prepare('UPDATE threads SET post_count = 1 WHERE id = ?').run(threadId);
     db.prepare('UPDATE forums SET thread_count = thread_count + 1, post_count = post_count + 1 WHERE id = ?').run(forum.id);
     db.prepare('UPDATE users SET message_count = message_count + 1 WHERE id = ?').run(req.user.id);
@@ -336,7 +369,7 @@ router.get('/t/:id', (req, res) => {
   }
 
   if (req.user && posts.length) {
-    markThreadRead(req.user.id, thread.id, posts[posts.length - 1].id);
+    markThreadRead(req.user.id, thread.id, posts[posts.length - 1].id, { activityRead: page >= totalPages });
   }
 
   const isFollowing = req.user
@@ -405,7 +438,7 @@ router.get('/t/:id/nouveaux-messages', (req, res) => {
      ORDER BY posts.id ASC LIMIT ?`
   ).all(thread.id, after, POSTS_PER_PAGE);
   if (req.user && posts.length) {
-    markThreadRead(req.user.id, thread.id, posts[posts.length - 1].id);
+    markThreadRead(req.user.id, thread.id, posts[posts.length - 1].id, { activityRead: true });
   }
   const pollsByPost = preparePostExtras(req, posts);
   res.set('Cache-Control', 'no-store');
@@ -419,6 +452,45 @@ router.get('/t/:id/nouveaux-messages', (req, res) => {
       totalPages,
     });
   });
+});
+
+// Un message fusionné conserve son identifiant. Ce fragment permet aux
+// lecteurs déjà présents dans le topic de remplacer uniquement ce message,
+// sans recharger toute la page ni dupliquer le contenu.
+router.get('/t/:id/message/:postId', (req, res) => {
+  const staffView = isStaff(req);
+  const thread = db.prepare('SELECT * FROM threads WHERE id = ?').get(req.params.id);
+  if (!canViewThread(req, thread) || (thread.deleted_at && !staffView)) {
+    return res.status(404).end();
+  }
+  const visibility = staffView ? '' : 'AND posts.deleted_at IS NULL';
+  const post = db.prepare(
+    `SELECT posts.*, users.username, users.signature, users.avatar_color, users.avatar_url,
+      users.role, users.message_count, users.points, users.created_at AS user_created_at,
+      (posts.id = (SELECT MIN(first_post.id) FROM posts first_post
+                   WHERE first_post.thread_id = posts.thread_id)) AS is_first_post,
+      (SELECT CASE WHEN active.is_eradication = 1 THEN 'eradication' ELSE active.type END
+       FROM sanctions active WHERE active.user_id = users.id AND active.revoked_at IS NULL
+         AND (active.type = 'ban' OR active.ends_at > datetime('now'))
+       ORDER BY active.created_at DESC, active.id DESC LIMIT 1) AS active_sanction,
+      (SELECT active.ends_at FROM sanctions active
+       WHERE active.user_id = users.id AND active.revoked_at IS NULL
+         AND (active.type = 'ban' OR active.ends_at > datetime('now'))
+       ORDER BY active.created_at DESC, active.id DESC LIMIT 1) AS sanction_ends_at,
+      parent.id AS parent_post_id, parent.body AS parent_body,
+      parent_user.username AS parent_username, parent_user.role AS parent_role,
+      deleted_actor.username AS deleted_by_name
+     FROM posts JOIN users ON users.id = posts.user_id
+     LEFT JOIN posts parent ON parent.id = posts.reply_to_post_id ${staffView ? '' : 'AND parent.deleted_at IS NULL'}
+     LEFT JOIN users parent_user ON parent_user.id = parent.user_id
+     LEFT JOIN users deleted_actor ON deleted_actor.id = posts.deleted_by
+     WHERE posts.thread_id = ? AND posts.id = ? ${visibility}`
+  ).get(thread.id, req.params.postId);
+  if (!post) return res.status(404).end();
+  if (req.user) markThreadRead(req.user.id, thread.id, post.id, { activityRead: true });
+  const pollsByPost = preparePostExtras(req, [post]);
+  res.set('Cache-Control', 'no-store');
+  return res.render('partials/public-post-list', { posts: [post], pollsByPost, thread });
 });
 
 router.post('/t/:id/suivre', requireAuth, (req, res) => {
@@ -475,24 +547,68 @@ router.post('/t/:id/repondre', requireAuth, writeLimiter, (req, res) => {
   const replyTarget = replyToId
     ? db.prepare('SELECT * FROM posts WHERE id = ? AND thread_id = ? AND deleted_at IS NULL').get(replyToId, thread.id)
     : null;
+  const pollQuestion = (req.body.poll_question || '').trim().slice(0, 180);
+  const pollOptions = String(req.body.poll_options || '')
+    .split(/\r?\n/)
+    .map((option) => option.trim().slice(0, 100))
+    .filter(Boolean)
+    .slice(0, 10);
+  const hasPoll = Boolean(pollQuestion && pollOptions.length >= 2);
+  const previousPost = db.prepare(
+    `SELECT posts.id, posts.user_id, posts.body,
+      CAST((julianday('now') - julianday(posts.created_at)) * 86400 AS INTEGER) AS elapsed,
+      (posts.id = (SELECT MIN(first_post.id) FROM posts first_post
+                   WHERE first_post.thread_id = posts.thread_id)) AS is_first_post,
+      EXISTS(SELECT 1 FROM polls WHERE polls.post_id = posts.id) AS has_poll
+     FROM posts
+     WHERE posts.thread_id = ? AND posts.deleted_at IS NULL
+     ORDER BY posts.id DESC LIMIT 1`
+  ).get(thread.id);
+  const mergeSeparator = '\n\n[suite-message]\n';
+  const canMergeWithPrevious = Boolean(
+    previousPost
+    && previousPost.user_id === req.user.id
+    && !previousPost.is_first_post
+    && !previousPost.has_poll
+    && !replyTarget
+    && !hasPoll
+    && previousPost.elapsed >= 0
+    && previousPost.elapsed <= POST_MERGE_WINDOW_SECONDS
+    && previousPost.body.length + mergeSeparator.length + body.length <= 20000
+  );
 
   const tx = db.transaction(() => {
-    const postInfo = db.prepare(
-      'INSERT INTO posts (thread_id, user_id, reply_to_post_id, body) VALUES (?, ?, ?, ?)'
-    ).run(thread.id, req.user.id, replyTarget?.id || null, body);
-    const pollQuestion = (req.body.poll_question || '').trim().slice(0, 180);
-    const pollOptions = String(req.body.poll_options || '').split(/\r?\n/).map((option) => option.trim().slice(0, 100)).filter(Boolean).slice(0, 10);
-    if (pollQuestion && pollOptions.length >= 2) {
-      const pollInfo = db.prepare('INSERT INTO polls (post_id, question, created_by) VALUES (?, ?, ?)').run(postInfo.lastInsertRowid, pollQuestion, req.user.id);
+    let postId;
+    if (canMergeWithPrevious) {
+      postId = previousPost.id;
+      db.prepare(
+        "UPDATE posts SET body = body || ?, edited_at = datetime('now') WHERE id = ?"
+      ).run(`${mergeSeparator}${body}`, postId);
+      db.prepare(
+        "UPDATE threads SET last_post_at = datetime('now'), activity_version = activity_version + 1 WHERE id = ?"
+      ).run(thread.id);
+    } else {
+      const postInfo = db.prepare(
+        'INSERT INTO posts (thread_id, user_id, reply_to_post_id, body) VALUES (?, ?, ?, ?)'
+      ).run(thread.id, req.user.id, replyTarget?.id || null, body);
+      postId = postInfo.lastInsertRowid;
+    }
+    if (hasPoll) {
+      const pollInfo = db.prepare('INSERT INTO polls (post_id, question, created_by) VALUES (?, ?, ?)').run(postId, pollQuestion, req.user.id);
       const insertOption = db.prepare('INSERT INTO poll_options (poll_id, label, position) VALUES (?, ?, ?)');
       pollOptions.forEach((option, index) => insertOption.run(pollInfo.lastInsertRowid, option, index));
     }
+    if (!canMergeWithPrevious) {
+      db.prepare(
+        `UPDATE threads SET post_count = post_count + 1, last_post_at = datetime('now'), activity_version = activity_version + 1 WHERE id = ?`
+      ).run(thread.id);
+      db.prepare('UPDATE forums SET post_count = post_count + 1 WHERE id = ?').run(thread.forum_id);
+      db.prepare('UPDATE users SET message_count = message_count + 1 WHERE id = ?').run(req.user.id);
+      adjustPoints(req.user.id, POINT_RULES.messageCreated);
+    }
     db.prepare(
-      `UPDATE threads SET post_count = post_count + 1, last_post_at = datetime('now') WHERE id = ?`
-    ).run(thread.id);
-    db.prepare('UPDATE forums SET post_count = post_count + 1 WHERE id = ?').run(thread.forum_id);
-    db.prepare('UPDATE users SET message_count = message_count + 1 WHERE id = ?').run(req.user.id);
-    adjustPoints(req.user.id, POINT_RULES.messageCreated);
+      'INSERT OR IGNORE INTO thread_follows (user_id, thread_id) VALUES (?, ?)'
+    ).run(req.user.id, thread.id);
     const directRecipientId = replyTarget && replyTarget.user_id !== req.user.id
       ? replyTarget.user_id
       : null;
@@ -500,7 +616,7 @@ router.post('/t/:id/repondre', requireAuth, writeLimiter, (req, res) => {
       db.prepare(
         `INSERT INTO notifications (user_id, actor_id, post_id, thread_id, kind)
          VALUES (?, ?, ?, ?, 'reply')`
-      ).run(directRecipientId, req.user.id, postInfo.lastInsertRowid, thread.id);
+      ).run(directRecipientId, req.user.id, postId, thread.id);
     }
     db.prepare(
       `INSERT INTO notifications (user_id, actor_id, post_id, thread_id, kind)
@@ -509,24 +625,35 @@ router.post('/t/:id/repondre', requireAuth, writeLimiter, (req, res) => {
        WHERE follows.thread_id = ? AND follows.user_id != ?
          AND follows.user_id != COALESCE(?, -1)`
     ).run(
-      req.user.id, postInfo.lastInsertRowid, thread.id, thread.id,
+      req.user.id, postId, thread.id, thread.id,
       req.user.id, directRecipientId
     );
-    return postInfo.lastInsertRowid;
+    return { postId, merged: canMergeWithPrevious };
   });
-  const newPostId = tx();
+  const { postId: newPostId, merged } = tx();
 
-  const totalPages = Math.max(1, Math.ceil((thread.post_count + 1) / POSTS_PER_PAGE));
-  publishPublicMessage({ threadId: thread.id, messageId: newPostId, senderId: req.user.id });
+  const totalPages = Math.max(1, Math.ceil((thread.post_count + (merged ? 0 : 1)) / POSTS_PER_PAGE));
+  markThreadRead(req.user.id, thread.id, newPostId, { activityRead: true });
+  publishPublicMessage({
+    threadId: thread.id,
+    messageId: newPostId,
+    senderId: req.user.id,
+    updated: merged,
+  });
+  const confirmationMessage = merged
+    ? 'Ton message a été ajouté à la suite du précédent.'
+    : (replyTarget ? 'Ta réponse a bien été publiée.' : 'Ton message a bien été publié.');
   if (wantsJson(req)) {
     return res.status(201).json({
       ok: true,
       postId: Number(newPostId),
       totalPages,
-      message: replyTarget ? 'Ta réponse a bien été publiée.' : 'Ton message a bien été publié.',
+      merged,
+      isFollowing: true,
+      message: confirmationMessage,
     });
   }
-  req.session.toast = { type: 'success', message: replyTarget ? 'Ta réponse a bien été publiée.' : 'Ton message a bien été publié.' };
+  req.session.toast = { type: 'success', message: confirmationMessage };
   res.redirect(`/t/${thread.id}?page=${totalPages}#post-${newPostId}`);
 });
 
@@ -762,7 +889,7 @@ router.get('/membre/:username', (req, res) => {
     latestTopics,
     formattedBio: formatBio(user.bio),
     youtubeEmbed: youtubeEmbedUrl(user.youtube_url),
-    avatarIsGif: /\.gif(?:$|\?)/i.test(user.avatar_url || ''),
+    avatarIsGif: isGifAvatar(user.avatar_url),
     profileSanction: activeSanction ? {
       type: activeSanction.is_eradication ? 'eradication' : activeSanction.type,
       endsAt: activeSanction.ends_at || null,

@@ -1,6 +1,7 @@
 <article class="post <%= p.deleted_at ? 'post-deleted' : '' %>" id="post-<%= p.id %>">
   <aside class="post-side">
-    <%- include('avatar', { imageUrl: p.avatar_url, imageClass: `post-avatar-image ${p.avatar_url && /\.gif(?:$|\?)/i.test(p.avatar_url) ? 'post-avatar-gif' : ''}`, altText: `Avatar de ${p.username}`, sanction: p.active_sanction, sanctionUntil: p.sanction_ends_at, wrapperClass: 'avatar-status-post' }) %>
+    <%- include('avatar', { imageUrl: p.avatar_url, imageClass: `post-avatar-image ${isGifAvatar(p.avatar_url) ? 'post-avatar-gif' : ''}`, altText: `Avatar de ${p.username}`, sanction: p.active_sanction, sanctionUntil: p.sanction_ends_at, wrapperClass: 'avatar-status-post' }) %>
+    <div class="post-mobile-identity"><a class="post-username role-name-<%= p.role %>" href="/membre/<%= p.username %>"><%= p.username %></a><span>Posté le <%= p.created_at %><% if (p.edited_at) { %> · modifié<% } %></span></div>
     <span class="post-count"><strong><%= p.message_count %></strong> messages</span><span class="post-points"><strong><%= p.points %></strong> points · <span class="rank-name rank-<%= p.rank.key %>"><%= p.rank.label %></span></span><span class="post-since">Inscrit le <%= p.user_created_at.slice(0,10) %></span>
   </aside>
   <div class="post-body">

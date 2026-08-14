@@ -6,7 +6,7 @@ const { cleanBody } = require('../utils/sanitize');
 const { normalizeHttpsUrl, youtubeEmbedUrl } = require('../utils/profile');
 const { passwordValidationError, hashPassword, verifyPassword } = require('../utils/passwords');
 const { establishAuthenticatedSession } = require('../utils/session');
-const { canUseGifAvatar, isGifUrl } = require('../utils/points');
+const { canUseGifAvatar, isGifAvatar } = require('../utils/points');
 
 const router = express.Router();
 const passwordChangeLimiter = rateLimit({
@@ -21,12 +21,24 @@ router.get('/compte', requireAuth, (req, res) => {
 });
 
 router.post('/compte/profil', requireAuth, (req, res) => {
-  const avatarUrl = normalizeHttpsUrl(req.body.avatar_url || '');
+  const requestedAvatar = String(req.body.avatar_url || '').trim();
+  let avatarUrl = requestedAvatar;
+  if (requestedAvatar && requestedAvatar !== String(req.user.avatar_url || '')) {
+    const token = requestedAvatar.match(/^\/media\/([a-f0-9]{48})$/i)?.[1]?.toLowerCase();
+    const uploadedAvatar = token ? db.prepare(
+      "SELECT mime_type FROM uploaded_images WHERE token = ? AND user_id = ? AND purpose = 'avatar' AND visibility = 'public'"
+    ).get(token, req.user.id) : null;
+    if (!uploadedAvatar) {
+      return res.render('account', {
+        error: 'Envoie ta photo depuis ce formulaire avant d’enregistrer le profil.',
+        success: null,
+      });
+    }
+  }
   const profileBgUrl = normalizeHttpsUrl(req.body.profile_bg_url || '', { imgurOnly: true });
   const youtubeUrl = normalizeHttpsUrl(req.body.youtube_url || '');
   const bio = String(req.body.bio || '').trim().slice(0, 2000);
-  if (avatarUrl === null) return res.render('account', { error: "L'avatar doit utiliser une adresse HTTPS valide.", success: null });
-  if (avatarUrl && isGifUrl(avatarUrl) && !canUseGifAvatar(req.user)) {
+  if (avatarUrl && isGifAvatar(avatarUrl) && !canUseGifAvatar(req.user)) {
     return res.render('account', {
       error: 'Les avatars GIF sont accessibles à partir du rang Platine (5 000 points).',
       success: null,

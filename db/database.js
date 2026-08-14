@@ -84,6 +84,7 @@ CREATE TABLE IF NOT EXISTS threads (
   is_locked INTEGER NOT NULL DEFAULT 0,
   views INTEGER NOT NULL DEFAULT 0,
   post_count INTEGER NOT NULL DEFAULT 0,
+  activity_version INTEGER NOT NULL DEFAULT 0,
   deleted_at TEXT,
   deleted_by INTEGER REFERENCES users(id),
   deletion_reason TEXT DEFAULT '',
@@ -165,6 +166,7 @@ CREATE TABLE IF NOT EXISTS thread_reads (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
   last_read_post_id INTEGER NOT NULL DEFAULT 0,
+  last_read_activity_version INTEGER NOT NULL DEFAULT 0,
   read_at TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (user_id, thread_id)
 );
@@ -213,6 +215,7 @@ CREATE TABLE IF NOT EXISTS uploaded_images (
   original_name TEXT NOT NULL DEFAULT 'image',
   mime_type TEXT NOT NULL,
   byte_size INTEGER NOT NULL,
+  purpose TEXT NOT NULL DEFAULT 'message',
   visibility TEXT NOT NULL DEFAULT 'public' CHECK(visibility IN ('public', 'private_pending', 'private')),
   conversation_id INTEGER REFERENCES private_conversations(id) ON DELETE CASCADE,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -269,6 +272,9 @@ function hasColumn(table, column) {
 if (!hasColumn('notifications', 'kind')) {
   db.exec("ALTER TABLE notifications ADD COLUMN kind TEXT NOT NULL DEFAULT 'reply'");
 }
+if (!hasColumn('uploaded_images', 'purpose')) {
+  db.exec("ALTER TABLE uploaded_images ADD COLUMN purpose TEXT NOT NULL DEFAULT 'message'");
+}
 
 const userMigrations = [
   ['email_verified_at', 'TEXT'],
@@ -320,6 +326,7 @@ if (!hasColumn('posts', 'reply_to_post_id')) {
 }
 const threadMigrations = [
   ['is_black', 'INTEGER NOT NULL DEFAULT 0'],
+  ['activity_version', 'INTEGER NOT NULL DEFAULT 0'],
   ['deleted_at', 'TEXT'],
   ['deleted_by', 'INTEGER REFERENCES users(id)'],
   ['deletion_reason', "TEXT DEFAULT ''"],
@@ -334,6 +341,9 @@ const postMigrations = [
 ];
 for (const [column, definition] of postMigrations) {
   if (!hasColumn('posts', column)) db.exec(`ALTER TABLE posts ADD COLUMN ${column} ${definition}`);
+}
+if (!hasColumn('thread_reads', 'last_read_activity_version')) {
+  db.exec('ALTER TABLE thread_reads ADD COLUMN last_read_activity_version INTEGER NOT NULL DEFAULT 0');
 }
 if (!hasColumn('sanctions', 'is_eradication')) {
   db.exec('ALTER TABLE sanctions ADD COLUMN is_eradication INTEGER NOT NULL DEFAULT 0');

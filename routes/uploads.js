@@ -6,9 +6,12 @@ const db = require('../db/database');
 const { requireAuth } = require('../middleware/auth');
 const { getPrivateConversation } = require('../utils/private-messages');
 const { logSecurityEvent } = require('../utils/security');
+const { canUseGifAvatar } = require('../utils/points');
 
 const router = express.Router();
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
+const MAX_DAILY_AVATARS = 5;
 const MAX_DAILY_UPLOADS = 20;
 const MAX_DAILY_BYTES = 50 * 1024 * 1024;
 const MAX_STORED_UPLOADS = Math.max(100, Number.parseInt(process.env.MAX_STORED_UPLOADS, 10) || 10000);
@@ -121,6 +124,14 @@ router.post('/api/images', requireAuth, (req, res, next) => {
     return next();
   });
 }, (req, res) => {
+  const requestedScope = String(req.query.scope || 'public');
+  if (!['public', 'private', 'avatar'].includes(requestedScope)) {
+    return res.status(400).json({ error: "Type d’upload invalide." });
+  }
+  const isAvatarUpload = requestedScope === 'avatar';
+  if (isAvatarUpload && req.body.length > MAX_AVATAR_BYTES) {
+    return res.status(413).json({ error: 'La photo de profil dépasse la limite de 2 Mo.' });
+  }
   const detected = detectImage(req.body);
   if (!detected) {
     logSecurityEvent(req, { type: 'upload_invalid_file', severity: 'warning', statusCode: 415 });
@@ -130,6 +141,34 @@ router.post('/api/images', requireAuth, (req, res, next) => {
   if (!dimensions || dimensions.width < 1 || dimensions.height < 1 || dimensions.width > 12000 || dimensions.height > 12000 || dimensions.width * dimensions.height > 60_000_000) {
     logSecurityEvent(req, { type: 'upload_invalid_dimensions', severity: 'warning', statusCode: 415 });
     return res.status(415).json({ error: 'Les dimensions de cette image sont refusées.' });
+  }
+  if (isAvatarUpload) {
+    const isGif = detected.mime === 'image/gif';
+    if (isGif && !canUseGifAvatar(req.user)) {
+      return res.status(403).json({ error: 'Les avatars GIF sont accessibles à partir du rang Platine (5 000 points).' });
+    }
+    const invalidGifDimensions = isGif && (
+      dimensions.width < 64 || dimensions.height < 64
+      || dimensions.width > 1024 || dimensions.height > 1600
+    );
+    const invalidStaticDimensions = !isGif && (
+      dimensions.width < 128 || dimensions.height < 128
+      || dimensions.width > 2048 || dimensions.height > 2048
+      || dimensions.width !== dimensions.height
+    );
+    if (invalidGifDimensions || invalidStaticDimensions) {
+      return res.status(415).json({
+        error: isGif
+          ? 'Le GIF doit mesurer entre 64 px et 1 024 × 1 600 px.'
+          : 'La photo doit être carrée, entre 128 × 128 px et 2 048 × 2 048 px.',
+      });
+    }
+    const dailyAvatars = db.prepare(
+      "SELECT COUNT(*) AS uploads FROM uploaded_images WHERE user_id = ? AND purpose = 'avatar' AND created_at >= datetime('now', '-1 day')"
+    ).get(req.user.id).uploads;
+    if (dailyAvatars >= MAX_DAILY_AVATARS) {
+      return res.status(429).json({ error: 'Tu peux envoyer au maximum 5 photos de profil par période de 24 heures.' });
+    }
   }
 
   const usage = db.prepare(
@@ -150,7 +189,6 @@ router.post('/api/images', requireAuth, (req, res, next) => {
     return res.status(507).json({ error: 'Le stockage des images est momentanément indisponible.' });
   }
 
-  const requestedScope = String(req.query.scope || 'public');
   const conversationId = Number.parseInt(req.query.conversation_id, 10) || null;
   let visibility = 'public';
   if (requestedScope === 'private') {
@@ -171,8 +209,8 @@ router.post('/api/images', requireAuth, (req, res, next) => {
     fs.writeFileSync(destination, req.body, { flag: 'wx', mode: 0o640 });
     db.prepare(
       `INSERT INTO uploaded_images
-       (token, user_id, storage_name, original_name, mime_type, byte_size, visibility, conversation_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+       (token, user_id, storage_name, original_name, mime_type, byte_size, purpose, visibility, conversation_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       token,
       req.user.id,
@@ -180,6 +218,7 @@ router.post('/api/images', requireAuth, (req, res, next) => {
       originalFileName(req, detected.extension),
       detected.mime,
       req.body.length,
+      isAvatarUpload ? 'avatar' : 'message',
       visibility,
       visibility === 'private' ? conversationId : null
     );
@@ -189,7 +228,11 @@ router.post('/api/images', requireAuth, (req, res, next) => {
     return res.status(500).json({ error: 'L’image n’a pas pu être enregistrée.' });
   }
 
-  return res.status(201).json({ url: `/media/${token}`, mime: detected.mime });
+  return res.status(201).json({
+    url: `/media/${token}`,
+    mime: detected.mime,
+    purpose: isAvatarUpload ? 'avatar' : 'message',
+  });
 });
 
 router.get('/media/:token([a-f0-9]{48})', (req, res) => {
