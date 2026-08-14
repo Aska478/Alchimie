@@ -3,14 +3,30 @@
   ? paginationQuery
   : (typeof search !== 'undefined' && search
     ? 'q=' + encodeURIComponent(search) + '&scope=' + encodeURIComponent(searchScope)
-    : ''); %>
-<nav class="pagination">
-  <% for (let p = 1; p <= totalPages; p++) { %>
-    <% if (p === page) { %>
-      <span class="page-current"><%= p %></span>
+    : '');
+const paginationHref = targetPage => '?' + (preservedPaginationQuery ? preservedPaginationQuery + '&' : '') + 'page=' + targetPage;
+const visiblePages = totalPages <= 5
+  ? Array.from({ length: totalPages }, (_, index) => index + 1)
+  : (page <= 3 || page >= totalPages - 2
+    ? [1, 2, 3, totalPages - 2, totalPages - 1, totalPages]
+    : [1, page - 1, page, page + 1, totalPages]);
+const uniqueVisiblePages = [...new Set(visiblePages)].filter(p => p >= 1 && p <= totalPages).sort((a, b) => a - b);
+const paginationItems = [];
+uniqueVisiblePages.forEach((visiblePage, index) => {
+  if (index > 0 && visiblePage - uniqueVisiblePages[index - 1] > 1) paginationItems.push(null);
+  paginationItems.push(visiblePage);
+}); %>
+<nav class="pagination" aria-label="Navigation entre les pages">
+  <% if (page > 1) { %><a class="page-arrow" href="<%= paginationHref(page - 1) %>" rel="prev" aria-label="Page précédente">&lsaquo;</a><% } else { %><span class="page-arrow page-disabled" aria-disabled="true" aria-label="Aucune page précédente">&lsaquo;</span><% } %>
+  <% paginationItems.forEach(item => { %>
+    <% if (item === null) { %>
+      <span class="pagination-ellipsis" aria-hidden="true">…</span>
+    <% } else if (item === page) { %>
+      <span class="page-current" aria-current="page"><%= item %></span>
     <% } else { %>
-      <a href="?<%= preservedPaginationQuery ? preservedPaginationQuery + '&' : '' %>page=<%= p %>"><%= p %></a>
+      <a href="<%= paginationHref(item) %>" aria-label="Page <%= item %>"><%= item %></a>
     <% } %>
-  <% } %>
+  <% }); %>
+  <% if (page < totalPages) { %><a class="page-arrow" href="<%= paginationHref(page + 1) %>" rel="next" aria-label="Page suivante">&rsaquo;</a><% } else { %><span class="page-arrow page-disabled" aria-disabled="true" aria-label="Aucune page suivante">&rsaquo;</span><% } %>
 </nav>
 <% } %>

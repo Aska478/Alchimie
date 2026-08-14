@@ -236,9 +236,13 @@ button, input, textarea, select { font: inherit; }
 .forum-directory a:hover { background: #334252; }
 .forum-directory a span { color: var(--muted); }
 
-.pagination { margin: 18px 0; display: flex; justify-content: center; gap: 6px; }
-.pagination a, .pagination .page-current { padding: 5px 10px; color: #ccc; border-radius: 2px; }
+.pagination { margin: 18px 0; display: flex; align-items: center; justify-content: center; gap: 4px; }
+.pagination a, .pagination .page-current, .pagination .page-disabled { min-width: 32px; min-height: 32px; display: grid; place-items: center; padding: 5px 8px; color: #ccc; border-radius: 5px; }
 .pagination .page-current { border-bottom: 3px solid var(--red); color: #fff; }
+.pagination a:hover { background: #344456; color: #fff; }
+.pagination .page-arrow { font-size: 20px; font-weight: 900; line-height: 1; }
+.pagination .page-disabled { color: #657383; cursor: default; opacity: .65; }
+.pagination-ellipsis { min-width: 20px; color: var(--muted); text-align: center; }
 .btn-unread { display: inline-flex; align-items: center; gap: 7px; background: #426b96; color: #edf7ff !important; }
 
 .topic-panel { background: var(--panel); border: 1px solid rgba(169,202,238,.07); border-radius: 12px; padding: 18px; }
@@ -1260,8 +1264,9 @@ button, input, textarea, select { font: inherit; }
   .topic-search input { min-height: var(--topic-search-control-size); }
   .topic-search .btn-small { min-height: var(--topic-search-control-size); }
   .topic-search > a { grid-column: 1 / -1; justify-self: end; }
-  .pagination { max-width: 100%; justify-content: flex-start; overflow-x: auto; padding: 3px 2px 8px; scrollbar-width: thin; }
-  .pagination a, .pagination .page-current { min-width: 38px; min-height: 38px; display: grid; place-items: center; flex: 0 0 auto; }
+  .pagination { max-width: 100%; justify-content: center; gap: 3px; overflow: visible; padding: 3px 0 8px; }
+  .pagination a, .pagination .page-current, .pagination .page-disabled { min-width: 32px; min-height: 36px; display: grid; place-items: center; flex: 0 0 auto; padding: 4px 6px; }
+  .pagination-ellipsis { min-width: 15px; }
   .topic-panel { padding: 14px; }
   .topic-panel .page-head { justify-content: flex-start; text-align: left; }
   .topic-heading { margin-bottom: 22px; }
