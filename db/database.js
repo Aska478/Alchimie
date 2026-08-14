@@ -412,16 +412,18 @@ const migrateSensitiveData = db.transaction(() => {
   for (const user of db.prepare("SELECT id, email, email_lookup_hash FROM users WHERE email IS NOT NULL AND email != ''").all()) {
     const plain = revealEmail(user.email);
     const protectedEmail = protectEmail(plain);
-    if (user.email !== protectedEmail.encrypted || user.email_lookup_hash !== protectedEmail.lookup) {
-      updateUserEmail.run(protectedEmail.encrypted, protectedEmail.lookup, user.id);
+    const storedEmail = String(user.email).startsWith('enc:v1:') ? user.email : protectedEmail.encrypted;
+    if (user.email !== storedEmail || user.email_lookup_hash !== protectedEmail.lookup) {
+      updateUserEmail.run(storedEmail, protectedEmail.lookup, user.id);
     }
   }
   const updatePendingEmail = db.prepare('UPDATE pending_registrations SET email = ?, email_lookup_hash = ? WHERE id = ?');
   for (const pending of db.prepare('SELECT id, email, email_lookup_hash FROM pending_registrations').all()) {
     const plain = revealEmail(pending.email);
     const protectedEmail = protectEmail(plain);
-    if (pending.email !== protectedEmail.encrypted || pending.email_lookup_hash !== protectedEmail.lookup) {
-      updatePendingEmail.run(protectedEmail.encrypted, protectedEmail.lookup, pending.id);
+    const storedEmail = String(pending.email).startsWith('enc:v1:') ? pending.email : protectedEmail.encrypted;
+    if (pending.email !== storedEmail || pending.email_lookup_hash !== protectedEmail.lookup) {
+      updatePendingEmail.run(storedEmail, protectedEmail.lookup, pending.id);
     }
   }
   if (encryptionEnabled()) {
