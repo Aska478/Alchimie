@@ -1,0 +1,11 @@
+[Unit]
+Description=Sauvegarde quotidienne du forum Alchimie
+
+[Timer]
+OnCalendar=*-*-* 03:20:00 Europe/Paris
+RandomizedDelaySec=20m
+Persistent=true
+Unit=alchimie-backup.service
+
+[Install]
+WantedBy=timers.target

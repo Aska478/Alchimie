@@ -36,12 +36,16 @@ Object.assign(process.env, testEnv);
 const bootstrapDb = require('../db/database');
 const admin = bootstrapDb.prepare("SELECT * FROM users WHERE username = 'TestDev'").get();
 assert(admin, 'Le compte de test doit exister.');
-const categoryId = bootstrapDb.prepare(
-  "INSERT INTO categories (name, position) VALUES ('Discussions', 1)"
-).run().lastInsertRowid;
-const forumId = bootstrapDb.prepare(
-  "INSERT INTO forums (category_id, name, slug, position) VALUES (?, 'Blabla général', 'blabla', 1)"
-).run(categoryId).lastInsertRowid;
+const existingForum = bootstrapDb.prepare("SELECT id FROM forums WHERE slug = 'blabla'").get();
+let forumId = existingForum?.id;
+if (!forumId) {
+  const categoryId = bootstrapDb.prepare(
+    "INSERT INTO categories (name, position) VALUES ('Discussions', 1)"
+  ).run().lastInsertRowid;
+  forumId = bootstrapDb.prepare(
+    "INSERT INTO forums (category_id, name, slug, position) VALUES (?, 'Blabla général', 'blabla', 1)"
+  ).run(categoryId).lastInsertRowid;
+}
 const threadId = bootstrapDb.prepare(
   "INSERT INTO threads (forum_id, user_id, title, post_count, created_at, last_post_at) VALUES (?, ?, 'Topic suivi 1.1', 1, datetime('now', '-10 seconds'), datetime('now', '-10 seconds'))"
 ).run(forumId, admin.id).lastInsertRowid;

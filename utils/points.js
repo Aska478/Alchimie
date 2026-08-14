@@ -50,7 +50,7 @@ function isGifAvatar(value) {
   const token = uploadedImageToken(value);
   if (!token) return false;
   return db.prepare(
-    "SELECT 1 FROM uploaded_images WHERE token = ? AND purpose = 'avatar' AND mime_type = 'image/gif'"
+    "SELECT 1 FROM uploaded_images WHERE token = ? AND purpose = 'avatar' AND (is_animated = 1 OR mime_type = 'image/gif')"
   ).get(token) != null;
 }
 

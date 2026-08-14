@@ -1,0 +1,19 @@
+FROM node:24-bookworm-slim
+
+ENV NODE_ENV=production \
+    NODE_OPTIONS=--disable-proto=throw
+
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev \
+    && npm cache clean --force
+
+COPY . .
+RUN chown -R root:root /app \
+    && chmod -R a-w /app
+
+USER 10001:10001
+
+EXPOSE 3010
+CMD ["node", "server.js"]

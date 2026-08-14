@@ -5,6 +5,7 @@ const path = require('path');
 const Database = require('better-sqlite3');
 const { hashPasswordSync, passwordValidationError, verifyPasswordSync } = require('../utils/passwords');
 const { isPlaceholder } = require('../utils/config');
+const { ensureCoreStructure } = require('./core-structure');
 const {
   encryptionEnabled, protectEmail, revealEmail, protectPrivateMessage,
 } = require('../utils/encryption');
@@ -216,6 +217,7 @@ CREATE TABLE IF NOT EXISTS uploaded_images (
   mime_type TEXT NOT NULL,
   byte_size INTEGER NOT NULL,
   purpose TEXT NOT NULL DEFAULT 'message',
+  is_animated INTEGER NOT NULL DEFAULT 0,
   visibility TEXT NOT NULL DEFAULT 'public' CHECK(visibility IN ('public', 'private_pending', 'private')),
   conversation_id INTEGER REFERENCES private_conversations(id) ON DELETE CASCADE,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -241,6 +243,14 @@ CREATE TABLE IF NOT EXISTS security_events (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 `);
+
+// Les comptes et contenus restent privés et ne sont jamais amorcés ici. En
+// revanche, une installation sans aucun forum doit rester navigable : on crée
+// uniquement la structure publique minimale, de manière idempotente.
+const coreStructure = ensureCoreStructure(db);
+if (coreStructure.created) {
+  console.log(`[init] Forum principal créé : /f/${coreStructure.forum.slug}`);
+}
 
 // Second verrou partagé pour les outils sensibles. La valeur initiale reste
 // volontairement simple pour la première connexion et doit être remplacée par
@@ -274,6 +284,9 @@ if (!hasColumn('notifications', 'kind')) {
 }
 if (!hasColumn('uploaded_images', 'purpose')) {
   db.exec("ALTER TABLE uploaded_images ADD COLUMN purpose TEXT NOT NULL DEFAULT 'message'");
+}
+if (!hasColumn('uploaded_images', 'is_animated')) {
+  db.exec('ALTER TABLE uploaded_images ADD COLUMN is_animated INTEGER NOT NULL DEFAULT 0');
 }
 
 const userMigrations = [

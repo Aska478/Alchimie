@@ -1,0 +1,10 @@
+.git
+.gitignore
+.env
+.env.*
+node_modules
+graphify-out
+db/*.sqlite3*
+storage/uploads/*
+backups
+npm-debug.log*
