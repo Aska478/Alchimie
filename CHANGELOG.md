@@ -1,5 +1,13 @@
 # Historique des versions
 
+## 1.1.1 - 14 août 2026
+
+- Les listes et les messages n’embarquent plus de copies mobiles des pseudos, dates ou compteurs.
+- Une même donnée est réorganisée par CSS entre la présentation ordinateur et la présentation mobile.
+- Les ressources CSS et JavaScript sont versionnées dans leur URL pour éviter les décalages de cache après déploiement.
+- Les titres des nouveaux topics sont limités à 36 caractères.
+- Les administrateurs et développeurs déverrouillés peuvent renommer un topic et modifier les messages d’un membre, avec journalisation publique.
+
 ## 1.1.0 - 14 août 2026
 
 - Les topics suivis passent en rouge uniquement lorsqu’ils contiennent de nouveaux messages.

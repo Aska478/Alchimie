@@ -9,6 +9,7 @@
     <% if (currentUser) { %><form action="/t/<%= thread.id %>/<%= isFollowing ? 'ne-plus-suivre' : 'suivre' %>" method="POST" class="inline-form" data-thread-follow-form><input type="hidden" name="page" value="<%= page %>"><button class="btn <%= isFollowing ? 'btn-secondary' : '' %>" type="submit" data-thread-follow-button><span class="glyphicon <%= isFollowing ? 'glyphicon-eye-close' : 'glyphicon-eye-open' %>" aria-hidden="true"></span> <span data-thread-follow-label><%= isFollowing ? 'Ne plus suivre' : 'Suivre' %></span></button></form><% } %>
     <% if (firstUnread) { %><a class="btn btn-unread" href="?page=<%= firstUnread.page %>#post-<%= firstUnread.postId %>"><span class="glyphicon glyphicon-eye-open" aria-hidden="true"></span> Premier non lu</a><% } %>
     <% if (!thread.deleted_at && moderationUnlocked && ['moderator','admin','developer'].includes(currentUser.role)) { %><form action="/t/<%= thread.id %>/epingler" method="POST" class="inline-form"><button class="btn" type="submit"><%= thread.is_pinned ? 'Désépingler' : 'Épingler' %></button></form><% } %><% if (!thread.deleted_at && moderationUnlocked && ['admin','developer'].includes(currentUser.role)) { %><form action="/t/<%= thread.id %>/verrouiller" method="POST" class="inline-form"><button class="btn" type="submit"><%= thread.is_locked ? 'Déverrouiller' : 'Verrouiller' %></button></form><% } %>
+    <% if (!thread.deleted_at && moderationUnlocked && ['admin','developer'].includes(currentUser.role)) { %><a class="btn btn-secondary" href="/t/<%= thread.id %>/editer-titre"><span class="glyphicon glyphicon-pencil" aria-hidden="true"></span> Modifier le titre</a><% } %>
     <% if (thread.deleted_at && moderationUnlocked) { %><form action="/t/<%= thread.id %>/restaurer" method="POST" class="inline-form"><button class="btn restore-btn" type="submit">Restaurer le topic</button></form><% } else if (currentUser && (currentUser.id === thread.user_id || (moderationUnlocked && ['admin','developer'].includes(currentUser.role)))) { %><form action="/t/<%= thread.id %>/supprimer" method="POST" class="inline-form"><button class="btn delete-btn" type="submit">Supprimer le topic</button></form><% } %>
   </div>
   <%- include('partials/pagination') %>
@@ -36,7 +37,7 @@
 <% } else if (thread.deleted_at) { %><p class="empty">Ce sujet est supprimé. Le staff peut encore consulter son contenu ou le restaurer.</p><% } else if (thread.is_locked) { %><p class="empty">Ce sujet est verrouillé.</p><% } else { %><p class="empty"><a href="/connexion">Connecte-toi</a> pour répondre.</p><% } %>
 
 <% if (moderationUnlocked) { %><%- include('partials/sanction-dialog') %><% } %>
-<script src="/js/forum.js" defer></script>
-<script src="/js/editor.js" defer></script>
-<script src="/js/realtime.js" defer></script>
+<script src="/js/forum.js?v=<%= siteVersion %>" defer></script>
+<script src="/js/editor.js?v=<%= siteVersion %>" defer></script>
+<script src="/js/realtime.js?v=<%= siteVersion %>" defer></script>
 <%- include('partials/footer') %>

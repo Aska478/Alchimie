@@ -8,7 +8,7 @@
 
   <form action="/f/<%= forum.slug %>/nouveau-sujet" method="POST" class="topic-composer" data-editor-form data-upload-scope="public">
     <label for="topic-title">Titre :</label>
-    <input id="topic-title" class="composer-title" type="text" name="title" maxlength="150" required value="<%= oldTitle %>" placeholder="Entrez le titre du topic" autocomplete="off">
+    <input id="topic-title" class="composer-title" type="text" name="title" minlength="3" maxlength="36" required value="<%= oldTitle %>" placeholder="Entrez le titre du topic" autocomplete="off">
 
     <div class="editor-frame">
       <%- include('partials/editor-toolbar') %>
@@ -22,5 +22,5 @@
   </form>
 </section>
 
-<script src="/js/editor.js" defer></script>
+<script src="/js/editor.js?v=<%= siteVersion %>" defer></script>
 <%- include('partials/footer') %>

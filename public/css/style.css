@@ -199,6 +199,8 @@ button, input, textarea, select { font: inherit; }
 .topic-icon { display: inline-block; margin-right: 8px; color: var(--yellow); font-size: 17px; }
 .forum-topic-list th { padding: 7px 10px; }
 .forum-topic-list td { padding: 7px 10px; }
+.thread-subject { min-width: 0; }
+.thread-subject .thread-title { display: inline-block; max-width: calc(100% - 42px); overflow: hidden; text-overflow: ellipsis; vertical-align: middle; white-space: nowrap; }
 .topic-list-icon { display: inline-block; width: 21px; margin-right: 8px; text-align: center; vertical-align: -2px; font-size: 16px; line-height: 1; transform-origin: center; }
 .topic-folder { transform: scaleX(1.16); }
 .topic-pin { font-size: 17px; transform: rotate(-12deg); }
@@ -215,7 +217,6 @@ button, input, textarea, select { font: inherit; }
 .thread-table tr.thread-unread:hover { background: linear-gradient(90deg, rgba(118,31,43,.55), rgba(48,39,48,.85)) !important; }
 .thread-unread td { border-color: rgba(223,79,92,.35); }
 .thread-unread .thread-title { color: #ff858e; font-weight: 900; }
-.thread-mobile-meta { display: none; }
 .thread-table tr.thread-black,
 .thread-table tr.thread-black:nth-child(even) { background: linear-gradient(90deg, #111820, #18222e); }
 .thread-black .thread-title { color: #eef4fb; }
@@ -251,7 +252,6 @@ button, input, textarea, select { font: inherit; }
 .role-admin { color: var(--danger); }
 .role-moderator { color: #f0a45e; }
 .post-count, .post-points, .post-since { display: block; margin-top: 4px; }
-.post-mobile-identity { display: none; }
 .post-points { color: #b9c8d8; }
 .rank-name, .rank-badge { font-weight: 900; }
 .rank-badge { display: inline-flex; align-items: center; min-height: 22px; padding: 3px 8px; border: 1px solid currentColor; border-radius: 999px; background: rgba(11,18,26,.48); font-size: 10px; letter-spacing: .3px; text-transform: uppercase; }
@@ -276,6 +276,7 @@ button, input, textarea, select { font: inherit; }
 .post-message-continuation span { flex: 0 0 auto; }
 
 .registration-mail-warning { margin: 7px 0 1px; padding: 10px 12px; border: 1px solid rgba(125,164,214,.45); border-radius: 8px; background: rgba(71,111,157,.18); color: #d7e9ff; font-size: 11px; line-height: 1.45; }
+.edit-thread-title-panel { max-width: 760px; margin: 0 auto; }
 
 .avatar-upload-control { display: grid; grid-template-columns: 112px minmax(0,1fr); align-items: center; gap: 16px; padding: 14px; border: 1px solid #405369; border-radius: 10px; background: #202b37; }
 .avatar-upload-preview { width: 112px; height: 112px; display: block; object-fit: cover; border: 2px solid #6f9fd0; border-radius: 10px; background: #17202a; }
@@ -1234,12 +1235,18 @@ button, input, textarea, select { font: inherit; }
   .forum-topic-list { display: block; border-spacing: 0; }
   .forum-topic-list thead { display: none; }
   .forum-topic-list tbody { display: grid; gap: 8px; }
-  .forum-topic-list tr { display: block; overflow: hidden; border: 1px solid #364658; border-radius: 9px; background: #2b3744; }
+  .forum-topic-list tr { display: grid; grid-template-columns: minmax(0,1fr) auto auto; overflow: hidden; border: 1px solid #364658; border-radius: 9px; background: #2b3744; }
   .forum-topic-list tr:nth-child(even) { background: #303d4b; }
-  .forum-topic-list td:first-child { width: 100%; display: block; padding: 11px 12px; line-height: 1.35; }
+  .forum-topic-list td:first-child { width: 100%; display: block; grid-column: 1 / -1; padding: 11px 12px; line-height: 1.35; }
   .forum-topic-list .thread-title { font-size: 14px; line-height: 1.35; }
-  .thread-mobile-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 9px; margin: 5px 0 0 26px; color: #91a4b9; font-size: 9px; }
-  .thread-mobile-meta a { font-size: 10px; font-weight: 800; }
+  .forum-topic-list .thread-author,
+  .forum-topic-list .thread-replies,
+  .forum-topic-list .thread-last-message { width: auto; display: block; padding: 7px 12px 9px; border-top: 1px solid rgba(88,108,130,.45); color: #91a4b9; font-size: 10px; text-align: left !important; white-space: nowrap; }
+  .forum-topic-list .thread-author { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .forum-topic-list .thread-author a { display: block; overflow: hidden; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+  .forum-topic-list .thread-replies { text-align: center !important; }
+  .forum-topic-list .thread-replies::after { content: ' rép.'; }
+  .forum-topic-list .thread-last-message { text-align: right !important; }
   .topic-list-icon { width: 20px; margin-right: 5px; }
   .private-inbox-table th:nth-child(2), .private-inbox-table td:nth-child(2) { width: 32%; font-size: 10px; }
   .private-inbox-table td:first-child { font-size: 11px; }
@@ -1261,19 +1268,17 @@ button, input, textarea, select { font: inherit; }
   .topic-heading h1 { width: 100%; }
   .toolbar { gap: 8px; margin-bottom: 18px; }
   .toolbar .btn, .toolbar .inline-form > .btn { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
-  .post { display: block; margin-bottom: 11px; }
-  .post-side { display: grid; grid-template-columns: 74px minmax(0,1fr); grid-auto-rows: auto; align-items: center; column-gap: 12px; padding: 12px; }
-  .post-side .avatar-status-post { grid-column: 1; grid-row: 1 / 5; align-self: start; margin: 0; }
+  .post { grid-template-columns: 80px minmax(0,1fr); margin-bottom: 11px; }
+  .post-side { min-width: 0; padding: 11px 6px 12px; text-align: center; }
+  .post-side .avatar-status-post { margin: 0 auto 8px; }
   .post-side .avatar, .post-side .post-avatar-image { width: 68px; height: 68px; margin: 0; border-radius: 9px; }
   .post-side .post-avatar-gif { width: 68px; height: 78px; object-fit: contain; }
-  .post-mobile-identity { grid-column: 2; display: grid; gap: 3px; min-width: 0; margin-bottom: 3px; }
-  .post-mobile-identity .post-username { max-width: 100%; overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
-  .post-mobile-identity > span { color: #91a4b9; font-size: 9px; }
-  .post-count, .post-points, .post-since { grid-column: 2; margin-top: 1px; }
+  .post-count, .post-points, .post-since { margin-top: 5px; overflow-wrap: anywhere; font-size: 9px; line-height: 1.35; }
   .post-username, .post-role { margin: 0; text-align: left; }
   .post-body { padding: 11px 12px 13px; }
   .post-meta { align-items: flex-start; gap: 8px; font-size: 10px; }
-  .post-meta-author { display: none; }
+  .post-meta-author { display: grid; }
+  .post-meta-author .post-username { max-width: 100%; overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
   .post-meta-controls { flex: 0 0 auto; flex-wrap: wrap; justify-content: flex-end; }
   .post-moderation { gap: 3px; }
   .pill-action { min-width: 32px; min-height: 32px; padding: 4px 7px; }
@@ -1417,7 +1422,8 @@ button, input, textarea, select { font: inherit; }
   .toolbar > a.btn, .toolbar > form .btn { width: 100%; padding-right: 8px; padding-left: 8px; text-align: center; }
   .post-meta { flex-direction: column; }
   .post-meta-controls { width: 100%; justify-content: space-between; }
-  .post-side { grid-template-columns: 66px minmax(0,1fr); column-gap: 10px; padding: 10px; }
+  .post { grid-template-columns: 70px minmax(0,1fr); }
+  .post-side { padding: 9px 5px 10px; }
   .post-side .avatar, .post-side .post-avatar-image { width: 60px; height: 60px; }
   .post-side .post-avatar-gif { width: 60px; height: 70px; }
   .post-content { font-size: 14px; }

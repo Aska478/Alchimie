@@ -7,6 +7,6 @@
     <p class="footer-webmasters">Webmasters : <% webmasters.forEach((webmaster, index) => { %><%= index ? ', ' : '' %><a href="/membre/<%= webmaster.username %>"><%= webmaster.username %></a><% }) %><% if (!webmasters.length) { %><span>Équipe <%= siteName %></span><% } %></p>
   </div>
 </footer>
-<script src="/js/media-viewer.js" defer></script>
+<script src="/js/media-viewer.js?v=<%= siteVersion %>" defer></script>
 </body>
 </html>

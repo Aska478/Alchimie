@@ -1,7 +1,7 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const db = require('../db/database');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, requireRole } = require('../middleware/auth');
 const { hasModerationAccess, requireModerationAccess } = require('../middleware/moderation-access');
 const { cleanBody } = require('../utils/sanitize');
 const { formatBio, youtubeEmbedUrl } = require('../utils/profile');
@@ -17,6 +17,8 @@ const router = express.Router();
 
 const POSTS_PER_PAGE = 20;
 const THREADS_PER_PAGE = 20;
+const THREAD_TITLE_MIN_LENGTH = 3;
+const THREAD_TITLE_MAX_LENGTH = 36;
 const POST_MERGE_WINDOW_SECONDS = Math.min(
   900,
   Math.max(30, Number.parseInt(process.env.POST_MERGE_WINDOW_SECONDS, 10) || 300)
@@ -29,6 +31,8 @@ const canViewBlackTopics = (req) => canAccessBlackTopics(req.user) || isStaff(re
 const canViewThread = (req, thread) => Boolean(thread)
   && (!thread.is_black || canViewBlackTopics(req));
 const wantsJson = (req) => String(req.get('accept') || '').includes('application/json');
+const normalizeThreadTitle = (value) => String(value || '').trim().replace(/\s+/g, ' ');
+const threadTitleLength = (value) => Array.from(value).length;
 const writeLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
   limit: 180,
@@ -240,9 +244,20 @@ router.post('/f/:slug/nouveau-sujet', requireAuth, writeLimiter, (req, res) => {
   if (!forum) return res.status(404).render('error', { message: 'Forum introuvable.', statusCode: 404 });
   if (forum.is_locked) return res.status(403).render('error', { message: 'Ce forum est verrouillé.', statusCode: 403 });
 
-  const title = (req.body.title || '').trim().slice(0, 150);
+  const title = normalizeThreadTitle(req.body.title);
   const body = cleanBody(req.body.body).slice(0, 20000);
   const isBlack = req.body.is_black === '1';
+
+  if (threadTitleLength(title) > THREAD_TITLE_MAX_LENGTH) {
+    req.session.threadDraft = {
+      forumSlug: forum.slug,
+      error: `Le titre ne peut pas dépasser ${THREAD_TITLE_MAX_LENGTH} caractères.`,
+      oldTitle: title,
+      oldBody: req.body.body || '',
+      oldIsBlack: isBlack,
+    };
+    return res.redirect(`/f/${forum.slug}#nouveau-sujet`);
+  }
 
   if (isBlack && !canAccessBlackTopics(req.user)) {
     req.session.threadDraft = {
@@ -255,7 +270,7 @@ router.post('/f/:slug/nouveau-sujet', requireAuth, writeLimiter, (req, res) => {
     return res.redirect(`/f/${forum.slug}#nouveau-sujet`);
   }
 
-  if (title.length < 3 || body.length < 1) {
+  if (threadTitleLength(title) < THREAD_TITLE_MIN_LENGTH || body.length < 1) {
     req.session.threadDraft = {
       forumSlug: forum.slug,
       error: 'Titre trop court ou message vide.',
@@ -681,7 +696,70 @@ router.post('/sondage/:id/voter', requireAuth, (req, res) => {
   res.redirect(`/t/${poll.thread_id}#post-${poll.post_id}`);
 });
 
-// Édition d'un message (auteur, modérateur ou admin)
+// Renommage d'un sujet réservé aux administrateurs et développeurs ayant
+// déverrouillé le centre de contrôle.
+router.get(
+  '/t/:id/editer-titre',
+  requireAuth,
+  requireRole(...ADMIN_ROLES),
+  requireModerationAccess,
+  (req, res) => {
+    const thread = db.prepare('SELECT * FROM threads WHERE id = ?').get(req.params.id);
+    if (!canViewThread(req, thread)) {
+      return res.status(404).render('error', { message: 'Sujet introuvable.', statusCode: 404 });
+    }
+    if (thread.deleted_at) {
+      return res.status(409).render('error', { message: 'Restaure ce sujet avant de modifier son titre.', statusCode: 409 });
+    }
+    return res.render('edit-thread-title', {
+      thread,
+      error: null,
+      titleMinLength: THREAD_TITLE_MIN_LENGTH,
+      titleMaxLength: THREAD_TITLE_MAX_LENGTH,
+    });
+  }
+);
+
+router.post(
+  '/t/:id/editer-titre',
+  requireAuth,
+  requireRole(...ADMIN_ROLES),
+  requireModerationAccess,
+  (req, res) => {
+    const thread = db.prepare('SELECT * FROM threads WHERE id = ?').get(req.params.id);
+    if (!canViewThread(req, thread)) {
+      return res.status(404).render('error', { message: 'Sujet introuvable.', statusCode: 404 });
+    }
+    if (thread.deleted_at) {
+      return res.status(409).render('error', { message: 'Restaure ce sujet avant de modifier son titre.', statusCode: 409 });
+    }
+
+    const title = normalizeThreadTitle(req.body.title);
+    const length = threadTitleLength(title);
+    if (length < THREAD_TITLE_MIN_LENGTH || length > THREAD_TITLE_MAX_LENGTH) {
+      return res.status(400).render('edit-thread-title', {
+        thread: { ...thread, title },
+        error: `Le titre doit contenir entre ${THREAD_TITLE_MIN_LENGTH} et ${THREAD_TITLE_MAX_LENGTH} caractères.`,
+        titleMinLength: THREAD_TITLE_MIN_LENGTH,
+        titleMaxLength: THREAD_TITLE_MAX_LENGTH,
+      });
+    }
+
+    if (title !== thread.title) {
+      db.prepare('UPDATE threads SET title = ? WHERE id = ?').run(title, thread.id);
+      logModeration(
+        req.user.id,
+        thread.user_id,
+        'thread_title_edited',
+        `Sujet #${thread.id} renommé de « ${thread.title} » en « ${title} »`
+      );
+    }
+    req.session.toast = { type: 'success', message: 'Le titre du topic a bien été modifié.' };
+    return res.redirect(`/t/${thread.id}`);
+  }
+);
+
+// Édition d'un message (auteur, administrateur ou développeur déverrouillé)
 router.get('/message/:id/editer', requireAuth, (req, res) => {
   const post = db.prepare('SELECT * FROM posts WHERE id = ?').get(req.params.id);
   if (!post) return res.status(404).render('error', { message: 'Message introuvable.', statusCode: 404 });
@@ -706,6 +784,14 @@ router.post('/message/:id/editer', requireAuth, (req, res) => {
   if (body.length < 1) return res.render('edit-post', { post, error: 'Le message ne peut pas être vide.' });
 
   db.prepare(`UPDATE posts SET body = ?, edited_at = datetime('now') WHERE id = ?`).run(body, post.id);
+  if (post.user_id !== req.user.id) {
+    logModeration(
+      req.user.id,
+      post.user_id,
+      'post_edited',
+      `Message #${post.id} modifié dans le sujet #${post.thread_id}`
+    );
+  }
   req.session.toast = { type: 'success', message: 'Le message a bien été modifié.' };
   res.redirect(`/t/${post.thread_id}`);
 });

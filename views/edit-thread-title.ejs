@@ -1,0 +1,17 @@
+<%- include('partials/header') %>
+
+<section class="panel edit-thread-title-panel">
+  <div class="breadcrumb"><a href="/t/<%= thread.id %>">Retour au topic</a></div>
+  <div class="page-head"><div><p class="eyebrow">Administration du contenu</p><h1>Modifier le titre du topic</h1></div></div>
+
+  <% if (error) { %><p class="error notice"><%= error %></p><% } %>
+
+  <form action="/t/<%= thread.id %>/editer-titre" method="POST" class="std-form">
+    <label for="thread-title-edit">Nouveau titre</label>
+    <input id="thread-title-edit" type="text" name="title" minlength="<%= titleMinLength %>" maxlength="<%= titleMaxLength %>" value="<%= thread.title %>" required autocomplete="off">
+    <p class="field-hint">De <%= titleMinLength %> à <%= titleMaxLength %> caractères.</p>
+    <div class="composer-actions"><button class="btn" type="submit">Enregistrer le titre</button><a class="btn btn-secondary" href="/t/<%= thread.id %>">Annuler</a></div>
+  </form>
+</section>
+
+<%- include('partials/footer') %>

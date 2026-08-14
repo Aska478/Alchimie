@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#171819">
   <title><%= typeof pageTitle !== 'undefined' ? pageTitle + ' - ' + siteName : siteName %></title>
-  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/style.css?v=<%= siteVersion %>">
 </head>
 <body class="<%= path.startsWith('/admin') || path.startsWith('/developpeur') ? 'backoffice-body' : '' %>">
 <form id="csrf-token-carrier" hidden aria-hidden="true"><input type="hidden" name="csrf_token" value="<%= csrfToken %>"></form>
@@ -52,4 +52,4 @@
 </header>
 <% if (toast) { %><div class="toast toast-<%= toast.type || 'success' %>" role="status" data-toast><span><%= toast.type === 'error' ? '!' : '✓' %></span><p><%= toast.message %></p><button type="button" aria-label="Fermer" data-toast-close>×</button></div><% } %>
 <main class="wrap content">
-<script src="/js/ui.js" defer></script>
+<script src="/js/ui.js?v=<%= siteVersion %>" defer></script>

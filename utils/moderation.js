@@ -12,6 +12,8 @@ const MODERATION_ACTION_LABELS = Object.freeze({
   thread_unpinned: 'Sujet désépinglé',
   thread_locked: 'Sujet verrouillé',
   thread_unlocked: 'Sujet déverrouillé',
+  thread_title_edited: 'Titre du sujet modifié',
+  post_edited: 'Message modifié',
   category_created: 'Catégorie créée',
   category_deleted: 'Catégorie supprimée',
   forum_created: 'Forum créé',

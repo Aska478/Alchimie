@@ -154,7 +154,9 @@ async function run() {
   const otherUserId = checkDb.prepare(
     "INSERT INTO users (username, password_hash, email_verified_at) VALUES ('Autre', ?, datetime('now'))"
   ).run(admin.password_hash).lastInsertRowid;
-  checkDb.prepare('INSERT INTO posts (thread_id, user_id, body) VALUES (?, ?, ?)').run(threadId, otherUserId, 'Nouveau message');
+  const otherPostId = checkDb.prepare(
+    'INSERT INTO posts (thread_id, user_id, body) VALUES (?, ?, ?)'
+  ).run(threadId, otherUserId, 'Nouveau message').lastInsertRowid;
   checkDb.prepare("UPDATE threads SET post_count = post_count + 1, last_post_at = datetime('now'), activity_version = activity_version + 1 WHERE id = ?").run(threadId);
   const plainThreadId = checkDb.prepare(
     "INSERT INTO threads (forum_id, user_id, title, post_count) VALUES (?, ?, 'Topic non suivi 1.1', 1)"
@@ -165,6 +167,18 @@ async function run() {
   const followedForumHtml = await response.text();
   assert(rowFor(followedForumHtml, 'Topic suivi 1.1')?.[1].includes('thread-unread'));
   assert(!rowFor(followedForumHtml, 'Topic non suivi 1.1')?.[1].includes('thread-unread'));
+  const followedRow = rowFor(followedForumHtml, 'Topic suivi 1.1')?.[2] || '';
+  assert.strictEqual((followedRow.match(/href="\/membre\/TestDev"/g) || []).length, 1, 'Un topic ne doit rendre son auteur qu’une fois.');
+  assert.strictEqual((followedRow.match(/<time\b/g) || []).length, 1, 'Un topic ne doit rendre sa date qu’une fois.');
+  assert(!followedForumHtml.includes('thread-mobile-meta'), 'La liste ne doit plus contenir de copie mobile des métadonnées.');
+  assert(followedForumHtml.includes('maxlength="36"'), 'Le formulaire doit limiter les titres à 36 caractères.');
+  assert(followedForumHtml.includes('/css/style.css?v=1.1.1'), 'La feuille de style doit être versionnée contre le cache.');
+
+  response = await request(`/t/${threadId}`);
+  const threadHtml = await response.text();
+  assert(!threadHtml.includes('post-mobile-identity'), 'Les messages ne doivent plus dupliquer le pseudo pour le mobile.');
+  const otherPostArticle = threadHtml.match(new RegExp(`<article[^>]+id="post-${otherPostId}"[\\s\\S]*?<\\/article>`))?.[0] || '';
+  assert.strictEqual((otherPostArticle.match(/href="\/membre\/Autre"/g) || []).length, 1, 'Un message ne doit rendre son auteur qu’une fois.');
 
   cookie = '';
   response = await request('/f/blabla');
@@ -248,11 +262,79 @@ async function run() {
   assert.strictEqual(response.status, 200, 'Un membre ne doit pas pouvoir utiliser l’upload privé d’un autre.');
   assert((await response.text()).includes('Envoie ta photo depuis ce formulaire'));
 
+  cookie = '';
+  response = await request('/connexion');
+  csrf = csrfFrom(await response.text());
+  response = await request('/connexion', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: formBody({ csrf_token: csrf, username: 'TestDev', password: 'TestPassword!123' }),
+  });
+  assert.strictEqual(response.status, 302);
+
+  response = await request(`/f/blabla`);
+  csrf = csrfFrom(await response.text());
+  const threadCountBefore = checkDb.prepare('SELECT COUNT(*) AS c FROM threads').get().c;
+  response = await request('/f/blabla/nouveau-sujet', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: formBody({ csrf_token: csrf, title: 'x'.repeat(37), body: 'Titre trop long', is_black: '' }),
+  });
+  assert.strictEqual(response.status, 302);
+  assert.strictEqual(checkDb.prepare('SELECT COUNT(*) AS c FROM threads').get().c, threadCountBefore, 'Un titre de 37 caractères doit être refusé.');
+
+  response = await request(`/admin/connexion?return_to=${encodeURIComponent(`/t/${threadId}/editer-titre`)}`);
+  csrf = csrfFrom(await response.text());
+  response = await request('/admin/connexion', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: formBody({ csrf_token: csrf, return_to: `/t/${threadId}/editer-titre`, password: 'test-moderation-password' }),
+  });
+  assert.strictEqual(response.status, 302);
+
+  response = await request(`/t/${threadId}/editer-titre`);
+  csrf = csrfFrom(await response.text());
+  response = await request(`/t/${threadId}/editer-titre`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: formBody({ csrf_token: csrf, title: 'y'.repeat(37) }),
+  });
+  assert.strictEqual(response.status, 400, 'Le renommage doit aussi refuser 37 caractères.');
+
+  response = await request(`/t/${threadId}/editer-titre`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: formBody({ csrf_token: csrf, title: 'Titre administré proprement' }),
+  });
+  assert.strictEqual(response.status, 302);
+  assert.strictEqual(checkDb.prepare('SELECT title FROM threads WHERE id = ?').get(threadId).title, 'Titre administré proprement');
+  assert(checkDb.prepare("SELECT 1 FROM moderation_logs WHERE action = 'thread_title_edited' AND actor_id = ?").get(admin.id));
+
+  response = await request(`/message/${otherPostId}/editer`);
+  csrf = csrfFrom(await response.text());
+  response = await request(`/message/${otherPostId}/editer`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: formBody({ csrf_token: csrf, body: 'Message corrigé par le développeur' }),
+  });
+  assert.strictEqual(response.status, 302);
+  assert.strictEqual(checkDb.prepare('SELECT body FROM posts WHERE id = ?').get(otherPostId).body, 'Message corrigé par le développeur');
+  assert(checkDb.prepare("SELECT 1 FROM moderation_logs WHERE action = 'post_edited' AND actor_id = ? AND target_user_id = ?").get(admin.id, otherUserId));
+
+  checkDb.prepare("UPDATE users SET role = 'moderator' WHERE id = ?").run(admin.id);
+  response = await request(`/t/${threadId}/editer-titre`);
+  assert.strictEqual(response.status, 403, 'Un modérateur ne doit pas pouvoir renommer un topic.');
+  response = await request(`/message/${otherPostId}/editer`);
+  assert.strictEqual(response.status, 403, 'Un modérateur ne doit pas pouvoir modifier le message d’un autre membre.');
+
   checkDb.close();
   console.log('OK  suivi conditionnel et suivi automatique');
   console.log('OK  fusion des messages consécutifs sans double comptage');
   console.log('OK  avertissement e-mail d’inscription');
   console.log('OK  upload sécurisé, SVG refusé et propriété de l’avatar contrôlée');
+  console.log('OK  affichage sans pseudo/date dupliqués et ressources anti-cache');
+  console.log('OK  titres limités à 36 caractères');
+  console.log('OK  édition staff tracée et refusée aux modérateurs');
 }
 
 run().catch((error) => {
