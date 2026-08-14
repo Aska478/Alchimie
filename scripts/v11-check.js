@@ -4,6 +4,7 @@ const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 const Database = require('better-sqlite3');
+const packageInfo = require('../package.json');
 
 const projectRoot = path.join(__dirname, '..');
 const testRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'alchimie-v11-'));
@@ -172,7 +173,7 @@ async function run() {
   assert.strictEqual((followedRow.match(/<time\b/g) || []).length, 1, 'Un topic ne doit rendre sa date qu’une fois.');
   assert(!followedForumHtml.includes('thread-mobile-meta'), 'La liste ne doit plus contenir de copie mobile des métadonnées.');
   assert(followedForumHtml.includes('maxlength="36"'), 'Le formulaire doit limiter les titres à 36 caractères.');
-  assert(followedForumHtml.includes('/css/style.css?v=1.1.1'), 'La feuille de style doit être versionnée contre le cache.');
+  assert(followedForumHtml.includes(`/css/style.css?v=${packageInfo.version}`), 'La feuille de style doit être versionnée contre le cache.');
 
   response = await request(`/t/${threadId}`);
   const threadHtml = await response.text();
