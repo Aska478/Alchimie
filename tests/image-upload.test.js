@@ -60,6 +60,18 @@ test('animated images keep their frames when safely converted to WebP', async ()
   assert.equal(processed.frameHeight, 3);
 });
 
+test('avatar processing creates a 512px square while keeping animated frames', async () => {
+  const processed = await processUploadedImage(await createAnimatedGif(), {
+    square: true,
+    maxOutputDimension: 512,
+  });
+  const metadata = await sharp(processed.buffer, { animated: true }).metadata();
+  assert.equal(metadata.width, 512);
+  assert.equal(metadata.pageHeight, 512);
+  assert.equal(metadata.pages, 2);
+  assert.deepEqual(metadata.delay, [80, 120]);
+});
+
 test('HTML, SVG and excessive dimensions are rejected before storage', async () => {
   await assert.rejects(
     processUploadedImage(Buffer.from('<html><script>alert(1)</script></html>')),

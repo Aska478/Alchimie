@@ -113,6 +113,17 @@ function imageMarkup(rawUrl, { allowExternalEmbeds = true } = {}) {
 }
 
 function stickerMarkup(rawUrl, { allowExternalEmbeds = true } = {}) {
+  const internal = String(rawUrl || '').trim().match(/^\/media\/([a-f0-9]{48})$/i);
+  if (internal) {
+    const db = require('../db/database');
+    const sticker = db.prepare(
+      `SELECT stickers.status FROM stickers
+       JOIN uploaded_images ON uploaded_images.token = stickers.image_token
+       WHERE stickers.image_token = ? AND uploaded_images.purpose = 'sticker'`
+    ).get(internal[1].toLowerCase());
+    if (!sticker || sticker.status === 'removed') return '<span class="sticker-unavailable">Sticker indisponible</span>';
+    return `<img class="post-sticker-image native-sticker-image" src="/media/${internal[1].toLowerCase()}" alt="Sticker" loading="lazy">`;
+  }
   const url = normalizeNoelshackImage(rawUrl) || safeRisiBankCacheImage(rawUrl);
   if (!url) return '<span class="markup-error">[sticker invalide]</span>';
   if (!allowExternalEmbeds) return safeExternalLink(url);
@@ -156,10 +167,35 @@ function protectMedia(raw, options = {}) {
   return { output, replacements };
 }
 
+function protectMentions(raw, options = {}) {
+  if (options.allowMentions === false) return { output: raw, replacements: [] };
+  if (!/(^|[^A-Za-z0-9_@-])@[A-Za-z0-9_-]{3,20}\b/.test(String(raw || ''))) {
+    return { output: raw, replacements: [] };
+  }
+  const db = require('../db/database');
+  const replacements = [];
+  const lookup = db.prepare('SELECT username, role FROM users WHERE username = ? COLLATE NOCASE');
+  const output = String(raw || '').replace(
+    /(^|[^A-Za-z0-9_@-])@([A-Za-z0-9_-]{3,20})\b/g,
+    (match, prefix, username) => {
+      const user = lookup.get(username);
+      if (!user) return match;
+      const token = `AVEBARMENTIONTOKEN${replacements.length}ENDTOKEN`;
+      replacements.push({
+        token,
+        html: `<a class="post-mention role-name-${escapeHtml(user.role)}" href="/membre/${encodeURIComponent(user.username)}">@${escapeHtml(user.username)}</a>`,
+      });
+      return `${prefix}${token}`;
+    }
+  );
+  return { output, replacements };
+}
+
 // Rendu sécurisé des quelques balises proposées dans l'éditeur de messages.
 function formatPostBody(raw, options = {}) {
   const protectedMedia = protectMedia(String(raw || '').slice(0, 20000), options);
-  let output = escapeHtml(protectedMedia.output);
+  const protectedMentions = protectMentions(protectedMedia.output, options);
+  let output = escapeHtml(protectedMentions.output);
   const tags = [
     ['b', 'strong'],
     ['i', 'em'],
@@ -183,6 +219,9 @@ function formatPostBody(raw, options = {}) {
   );
   output = output.replace(/\r?\n/g, '<br>');
   protectedMedia.replacements.forEach(({ token, html }) => {
+    output = output.replaceAll(token, html);
+  });
+  protectedMentions.replacements.forEach(({ token, html }) => {
     output = output.replaceAll(token, html);
   });
   return sanitizeHtml(output, {
@@ -221,7 +260,7 @@ function formatPrivateMessageBody(raw) {
   // Les ressources tierces sont laissées sous forme de liens dans les MP :
   // cela empêche un expéditeur d'utiliser une image/vidéo distante comme pixel
   // de pistage. Les images envoyées sur Alchimie (/media/...) restent intégrées.
-  return formatPostBody(raw, { allowExternalEmbeds: false });
+  return formatPostBody(raw, { allowExternalEmbeds: false, allowMentions: false });
 }
 
 module.exports = { cleanBody, formatPostBody, formatPrivateMessageBody };

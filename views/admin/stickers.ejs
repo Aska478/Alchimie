@@ -1,0 +1,12 @@
+<%- include('../partials/header') %>
+<%- include('shell-start') %>
+<header class="admin-page-header"><div><p class="admin-kicker">Catalogue communautaire</p><h1>Stickers signalés</h1><p>Traite les contenus signalés sans exposer les messages privés des utilisateurs.</p></div></header>
+<section class="admin-card">
+  <div class="admin-card-head"><div><h2>Signalements ouverts</h2></div><span class="admin-count-chip"><%= reports.length %></span></div>
+  <div class="admin-sticker-reports">
+    <% reports.forEach(report => { %><article><img src="/media/<%= report.image_token %>" alt="Sticker <%= report.label %>"><div><strong><%= report.label %></strong><small>Par <%= report.uploader_name %> · signalé par <%= report.reporter_name %></small><p><%= report.reason %></p></div><form action="/admin/stickers/<%= report.sticker_id %>/moderer" method="POST"><input name="label" value="<%= report.label %>" maxlength="50" aria-label="Nom du sticker"><input name="tags" value="<%= report.sticker_tags || '' %>" maxlength="200" aria-label="Tags du sticker"><button name="action" value="update" type="submit">Corriger</button><button name="action" value="dismiss" type="submit">Conserver</button><button class="danger" name="action" value="remove" type="submit">Retirer</button></form></article><% }) %>
+    <% if (!reports.length) { %><p class="admin-empty-line">Aucun sticker à examiner.</p><% } %>
+  </div>
+</section>
+<%- include('shell-end') %>
+<%- include('../partials/footer') %>

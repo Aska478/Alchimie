@@ -13,15 +13,15 @@
       <div class="avatar-upload-control" data-avatar-uploader>
         <img class="avatar-upload-preview" src="<%= currentUser.avatar_url || '/images/default-avatar.jpeg' %>" alt="Aperçu de la photo de profil" data-avatar-preview>
         <div class="avatar-upload-actions">
-          <input id="avatar-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden data-avatar-file>
+          <input id="avatar-file" type="file" accept="image/png,image/jpeg,image/gif" hidden data-avatar-file>
           <input type="hidden" name="avatar_url" value="<%= currentUser.avatar_url || '' %>" data-avatar-url>
           <button class="btn-small" type="button" data-avatar-select>Choisir une image</button>
           <button class="btn-small btn-secondary" type="button" data-avatar-remove>Utiliser l’avatar par défaut</button>
           <p class="avatar-upload-status field-hint" role="status" aria-live="polite" data-avatar-status></p>
         </div>
       </div>
-      <p class="field-hint">PNG/JPG/WebP : image carrée de 128 à 2 048 px. Maximum 2 Mo.</p>
-      <p class="field-hint">GIF : disponible à partir du rang Platine, jusqu’à 1 024 × 1 600 px et 2 Mo.</p>
+      <p class="field-hint">PNG/JPG/JPEG : recadrage carré avant l’envoi. Maximum 2 Mo.</p>
+      <p class="field-hint">GIF animé : disponible à partir du rang Platine et recadré automatiquement, maximum 2 Mo.</p>
       <label for="profile-bg">Fond du profil - lien Imgur</label>
       <input id="profile-bg" type="url" name="profile_bg_url" value="<%= currentUser.profile_bg_url || '' %>" placeholder="https://i.imgur.com/fond.jpg">
       <label for="youtube-url">Musique YouTube</label>

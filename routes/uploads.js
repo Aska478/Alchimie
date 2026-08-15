@@ -14,6 +14,7 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 const MAX_DAILY_AVATARS = 5;
 const MAX_DAILY_UPLOADS = 20;
+const MAX_DAILY_STICKERS = 25;
 const MAX_DAILY_BYTES = 50 * 1024 * 1024;
 const MAX_ACTIVE_UPLOADS = 2;
 const MAX_ACTIVE_UPLOADS_PER_USER = 1;
@@ -28,6 +29,9 @@ try { fs.chmodSync(uploadDirectory, 0o700); } catch (_error) { /* système sans 
 const parseImageBody = express.raw({ type: () => true, limit: MAX_IMAGE_BYTES });
 const activeUploadsByUser = new Map();
 let activeUploads = 0;
+const AVATAR_CROP_POSITIONS = new Set([
+  'centre', 'north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest',
+]);
 
 function validCsrf(req) {
   const expected = String(req.session.csrfToken || '');
@@ -94,11 +98,18 @@ const reserveUpload = db.transaction((image) => {
     }
   }
 
+  if (image.purpose === 'sticker') {
+    const dailyStickers = db.prepare(
+      "SELECT COUNT(*) AS uploads FROM uploaded_images WHERE user_id = ? AND purpose = 'sticker' AND created_at >= datetime('now', '-1 day')"
+    ).get(image.userId).uploads;
+    if (dailyStickers >= MAX_DAILY_STICKERS) return { ok: false, reason: 'sticker_quota' };
+  }
+
   const usage = db.prepare(
     `SELECT COUNT(*) AS uploads, COALESCE(SUM(byte_size), 0) AS bytes
      FROM uploaded_images WHERE user_id = ? AND created_at >= datetime('now', '-1 day')`
   ).get(image.userId);
-  if (usage.uploads >= MAX_DAILY_UPLOADS || usage.bytes + image.byteSize > MAX_DAILY_BYTES) {
+  if (image.purpose !== 'sticker' && (usage.uploads >= MAX_DAILY_UPLOADS || usage.bytes + image.byteSize > MAX_DAILY_BYTES)) {
     return { ok: false, reason: 'user_quota' };
   }
 
@@ -166,10 +177,11 @@ router.post('/api/images', requireAuth, (req, res, next) => {
   let committed = false;
   try {
     const requestedScope = String(req.query.scope || 'public');
-    if (!['public', 'private', 'avatar'].includes(requestedScope)) {
+    if (!['public', 'private', 'avatar', 'sticker'].includes(requestedScope)) {
       return res.status(400).json({ error: 'Type d’upload invalide.' });
     }
     const isAvatarUpload = requestedScope === 'avatar';
+    const isStickerUpload = requestedScope === 'sticker';
     if (isAvatarUpload && req.body.length > MAX_AVATAR_BYTES) {
       return res.status(413).json({ error: 'La photo de profil dépasse la limite de 2 Mo.' });
     }
@@ -187,10 +199,20 @@ router.post('/api/images', requireAuth, (req, res, next) => {
       }
     }
 
-    const processed = await processUploadedImage(req.body);
+    const cropPosition = AVATAR_CROP_POSITIONS.has(String(req.query.position || ''))
+      ? String(req.query.position)
+      : 'centre';
+    const processed = await processUploadedImage(req.body, {
+      maxOutputDimension: isAvatarUpload ? 512 : (isStickerUpload ? 1024 : 4096),
+      square: isAvatarUpload,
+      position: cropPosition,
+    });
     const isAnimated = processed.pages > 1;
     const frameHeight = processed.frameHeight || Math.max(1, Math.round(processed.height / processed.pages));
     if (isAvatarUpload) {
+      if (!['jpeg', 'png', 'gif'].includes(processed.sourceFormat)) {
+        return res.status(415).json({ error: 'La photo de profil doit être au format PNG, JPEG/JPG ou GIF.' });
+      }
       if (isAnimated && !canUseGifAvatar(req.user)) {
         return res.status(403).json({ error: 'Les avatars GIF sont accessibles à partir du rang Platine (5 000 points).' });
       }
@@ -211,6 +233,9 @@ router.post('/api/images', requireAuth, (req, res, next) => {
         });
       }
     }
+    if (isStickerUpload && (processed.width > 1024 || frameHeight > 1024)) {
+      return res.status(415).json({ error: 'Un sticker doit mesurer au maximum 1 024 px de côté.' });
+    }
 
     const token = crypto.randomBytes(24).toString('hex');
     const storageName = `${crypto.randomBytes(24).toString('hex')}.${processed.extension}`;
@@ -224,7 +249,7 @@ router.post('/api/images', requireAuth, (req, res, next) => {
       originalName: originalFileName(req, processed.extension),
       mime: processed.mime,
       byteSize: processed.byteSize,
-      purpose: isAvatarUpload ? 'avatar' : 'message',
+      purpose: isAvatarUpload ? 'avatar' : (isStickerUpload ? 'sticker' : 'message'),
       isAnimated,
       visibility,
       conversationId: visibility === 'private' ? conversationId : null,
@@ -244,13 +269,16 @@ router.post('/api/images', requireAuth, (req, res, next) => {
       if (reservation.reason === 'avatar_quota') {
         return res.status(429).json({ error: 'Tu peux envoyer au maximum 5 photos de profil par période de 24 heures.' });
       }
+      if (reservation.reason === 'sticker_quota') {
+        return res.status(429).json({ error: 'Tu peux envoyer au maximum 25 stickers par période de 24 heures.' });
+      }
       return res.status(429).json({ error: 'Ton quota d’images des dernières 24 heures est atteint.' });
     }
     committed = true;
     return res.status(201).json({
       url: `/media/${token}`,
       mime: processed.mime,
-      purpose: isAvatarUpload ? 'avatar' : 'message',
+      purpose: isAvatarUpload ? 'avatar' : (isStickerUpload ? 'sticker' : 'message'),
     });
   } catch (error) {
     if (!committed && destination) await fs.promises.unlink(destination).catch(() => {});
@@ -282,6 +310,10 @@ router.post('/api/images', requireAuth, (req, res, next) => {
 router.get('/media/:token([a-f0-9]{48})', (req, res) => {
   const image = db.prepare('SELECT * FROM uploaded_images WHERE token = ?').get(req.params.token);
   if (!image) return res.status(404).end();
+  if (image.purpose === 'sticker') {
+    const sticker = db.prepare('SELECT status FROM stickers WHERE image_token = ?').get(image.token);
+    if (sticker?.status === 'removed') return res.status(404).end();
+  }
   if (image.visibility !== 'public') {
     const allowed = req.user && (
       image.user_id === req.user.id

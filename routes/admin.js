@@ -26,6 +26,9 @@ const { hashPasswordSync, passwordValidationError, verifyPasswordSync } = requir
 const { establishAuthenticatedSession, saveSession } = require('../utils/session');
 const { encryptionEnabled, lookupHash, revealEmail } = require('../utils/encryption');
 const botShield = require('../middleware/bot-shield');
+const {
+  TOPIC_TITLE_MAX, TOPIC_TITLE_MIN, getTopicTitleMaxLength,
+} = require('../utils/site-settings');
 
 const router = express.Router();
 const safeSystemValue = (reader, fallback = null) => {
@@ -274,7 +277,25 @@ router.get('/admin/structure', requireAuth, requireRole(...ADMIN_ROLES), require
     categories: db.prepare('SELECT * FROM categories ORDER BY position').all(),
     forums: db.prepare('SELECT * FROM forums ORDER BY category_id, position').all(),
     pageTitle: 'Structure du forum',
+    topicTitleMaxLength: getTopicTitleMaxLength(),
+    topicTitleLimitMin: TOPIC_TITLE_MIN,
+    topicTitleLimitMax: TOPIC_TITLE_MAX,
   });
+});
+
+router.post('/admin/parametres/titres', requireAuth, requireRole(...ADMIN_ROLES), requireModerationAccess, (req, res) => {
+  const value = Number.parseInt(req.body.topic_title_max_length, 10);
+  if (!Number.isInteger(value) || value < TOPIC_TITLE_MIN || value > TOPIC_TITLE_MAX) {
+    req.session.toast = { type: 'error', message: `Choisis une limite entre ${TOPIC_TITLE_MIN} et ${TOPIC_TITLE_MAX} caractères.` };
+    return res.redirect('/admin/structure#parametres-titres');
+  }
+  db.prepare(
+    `INSERT INTO site_settings (key, value, updated_at) VALUES ('topic_title_max_length', ?, datetime('now'))
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`
+  ).run(String(value));
+  logModeration(req.user.id, null, 'topic_title_limit_changed', `Longueur maximale des titres fixée à ${value} caractères`);
+  req.session.toast = { type: 'success', message: 'La longueur maximale des titres a été mise à jour.' };
+  return res.redirect('/admin/structure#parametres-titres');
 });
 
 router.post('/admin/categories', requireAuth, requireRole(...ADMIN_ROLES), requireModerationAccess, (req, res) => {

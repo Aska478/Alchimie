@@ -111,6 +111,11 @@ test('admin Bot Shield, input guard and hardened upload work through the real HT
   }
 
   let response = await admin('/connexion');
+  assert.match(
+    response.headers.get('content-security-policy') || '',
+    /img-src[^;]*blob:/,
+    'la politique CSP doit autoriser les aperçus locaux blob: utilisés par le recadrage'
+  );
   let token = csrfFrom(await response.text());
   response = await admin('/connexion', {
     method: 'POST',

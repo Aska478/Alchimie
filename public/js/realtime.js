@@ -253,6 +253,7 @@
         const payload = await response.json().catch(() => ({ error: 'La session a expiré. Recharge la page.' }));
         if (!response.ok) throw new Error(payload.error || 'Envoi impossible.');
         form.reset();
+        form.dispatchEvent(new CustomEvent('alchimie:draft-sent'));
         form.querySelector('[data-reply-target]')?.setAttribute('hidden', '');
         form.querySelector('[data-editor-preview]')?.setAttribute('hidden', '');
         const pollFields = form.querySelector('.poll-fields');

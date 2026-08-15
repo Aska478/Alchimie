@@ -5,6 +5,250 @@
   const preview = form.querySelector('[data-editor-preview]');
   const previewContent = form.querySelector('[data-editor-preview-content]');
 
+  const draftKey = form.dataset.draftKey ? `alchimie:draft:${form.dataset.draftKey}` : '';
+  if (draftKey) {
+    const draftStatus = form.querySelector('[data-draft-status]');
+    const draftClear = form.querySelector('[data-draft-clear]');
+    const markerKey = 'alchimie:draft:submitted';
+    const lifetime = 30 * 24 * 60 * 60 * 1000;
+    const draftFields = [...form.querySelectorAll('input[name], textarea[name]')]
+      .filter((field) => field.type !== 'file' && field.name !== 'csrf_token');
+    const meaningfulContent = () => draftFields.some((field) => (
+      field.type === 'checkbox' ? field.checked : String(field.value || '').trim()
+    ));
+    const clearDraft = () => {
+      try { localStorage.removeItem(draftKey); } catch (_error) { /* stockage privé indisponible */ }
+      if (draftStatus) draftStatus.hidden = true;
+      if (draftClear) draftClear.hidden = true;
+    };
+    try {
+      Object.keys(localStorage).filter((key) => key.startsWith('alchimie:draft:')).forEach((key) => {
+        if (key === markerKey) return;
+        try {
+          const saved = JSON.parse(localStorage.getItem(key));
+          if (!saved?.savedAt || Date.now() - saved.savedAt > lifetime) localStorage.removeItem(key);
+        } catch (_error) { localStorage.removeItem(key); }
+      });
+      const submitted = JSON.parse(sessionStorage.getItem(markerKey) || 'null');
+      const successfulSubmission = submitted?.key === draftKey
+        && document.querySelector('[data-toast][data-toast-type="success"]');
+      if (successfulSubmission) {
+        localStorage.removeItem(draftKey);
+        sessionStorage.removeItem(markerKey);
+      }
+      if (submitted?.key && submitted.key !== draftKey) {
+        localStorage.removeItem(submitted.key);
+        sessionStorage.removeItem(markerKey);
+      }
+      const saved = JSON.parse(localStorage.getItem(draftKey) || 'null');
+      if (!successfulSubmission && saved?.savedAt && Date.now() - saved.savedAt <= lifetime && !meaningfulContent()) {
+        draftFields.forEach((field) => {
+          if (!(field.name in saved.fields)) return;
+          if (field.type === 'checkbox') field.checked = Boolean(saved.fields[field.name]);
+          else field.value = String(saved.fields[field.name] ?? '');
+        });
+        if (draftStatus) { draftStatus.textContent = 'Brouillon restauré'; draftStatus.hidden = false; }
+        if (draftClear) draftClear.hidden = false;
+      }
+      if (submitted?.key === draftKey) sessionStorage.removeItem(markerKey);
+    } catch (_error) { /* la saisie reste entièrement fonctionnelle */ }
+    let draftTimer;
+    const saveDraft = () => {
+      window.clearTimeout(draftTimer);
+      draftTimer = window.setTimeout(() => {
+        const fields = Object.fromEntries(draftFields.map((field) => [
+          field.name, field.type === 'checkbox' ? field.checked : field.value,
+        ]));
+        try {
+          if (meaningfulContent()) localStorage.setItem(draftKey, JSON.stringify({ savedAt: Date.now(), fields }));
+          else clearDraft();
+        } catch (_error) { /* un quota local ne bloque jamais l’envoi */ }
+      }, 500);
+    };
+    form.addEventListener('input', saveDraft);
+    form.addEventListener('change', saveDraft);
+    form.addEventListener('submit', () => {
+      try { sessionStorage.setItem(markerKey, JSON.stringify({ key: draftKey, at: Date.now() })); } catch (_error) { /* sans effet */ }
+    });
+    form.addEventListener('alchimie:draft-sent', () => {
+      clearDraft();
+      try { sessionStorage.removeItem(markerKey); } catch (_error) { /* sans effet */ }
+    });
+    draftClear?.addEventListener('click', () => {
+      clearDraft();
+      draftFields.forEach((field) => {
+        if (field.type === 'checkbox') field.checked = false;
+        else field.value = '';
+      });
+      input.focus();
+    });
+  }
+
+  const mentionInput = input.matches('[data-mention-enabled]') ? input : null;
+  if (mentionInput) {
+    const suggestions = document.createElement('div');
+    suggestions.className = 'mention-suggestions';
+    suggestions.hidden = true;
+    suggestions.setAttribute('role', 'listbox');
+    suggestions.setAttribute('aria-label', 'Suggestions de membres');
+    document.body.appendChild(suggestions);
+    let mentionStart = -1;
+    let activeIndex = 0;
+    let requestController = null;
+    let debounceTimer = null;
+
+    const getCaretPosition = () => {
+      const inputRect = mentionInput.getBoundingClientRect();
+      const inputStyle = window.getComputedStyle(mentionInput);
+      const mirror = document.createElement('div');
+      const copiedProperties = [
+        'boxSizing', 'fontFamily', 'fontSize', 'fontStyle', 'fontWeight', 'letterSpacing',
+        'lineHeight', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
+        'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
+        'textAlign', 'textIndent', 'textTransform', 'wordBreak', 'wordSpacing', 'tabSize',
+      ];
+      mirror.style.position = 'fixed';
+      mirror.style.top = '0';
+      mirror.style.left = '-9999px';
+      mirror.style.width = `${inputRect.width}px`;
+      mirror.style.height = 'auto';
+      mirror.style.visibility = 'hidden';
+      mirror.style.pointerEvents = 'none';
+      mirror.style.whiteSpace = 'pre-wrap';
+      mirror.style.overflow = 'hidden';
+      mirror.style.overflowWrap = 'break-word';
+      copiedProperties.forEach((property) => {
+        mirror.style[property] = inputStyle[property];
+      });
+
+      const beforeCaret = mentionInput.value.slice(0, mentionInput.selectionStart);
+      mirror.textContent = beforeCaret.endsWith('\n') ? `${beforeCaret}\u200b` : beforeCaret;
+      const marker = document.createElement('span');
+      marker.textContent = '\u200b';
+      mirror.appendChild(marker);
+      document.body.appendChild(mirror);
+
+      const lineHeight = Number.parseFloat(inputStyle.lineHeight)
+        || Number.parseFloat(inputStyle.fontSize) * 1.55;
+      const position = {
+        left: inputRect.left + marker.offsetLeft - mentionInput.scrollLeft,
+        top: inputRect.top + marker.offsetTop - mentionInput.scrollTop,
+        height: lineHeight,
+      };
+      mirror.remove();
+      return position;
+    };
+
+    const positionMentions = () => {
+      if (suggestions.hidden) return;
+      const viewportPadding = 8;
+      const popupGap = 6;
+      const inputRect = mentionInput.getBoundingClientRect();
+      const caret = getCaretPosition();
+      const popupWidth = Math.min(360, inputRect.width, window.innerWidth - (viewportPadding * 2));
+      const popupLeft = Math.min(
+        Math.max(viewportPadding, caret.left),
+        window.innerWidth - popupWidth - viewportPadding,
+      );
+
+      suggestions.style.visibility = 'hidden';
+      suggestions.style.width = `${popupWidth}px`;
+      suggestions.style.left = `${popupLeft}px`;
+      suggestions.style.top = '0';
+      suggestions.style.maxHeight = '230px';
+
+      const wantedHeight = Math.min(230, suggestions.scrollHeight);
+      const belowTop = caret.top + caret.height + popupGap;
+      const spaceBelow = window.innerHeight - belowTop - viewportPadding;
+      const spaceAbove = caret.top - popupGap - viewportPadding;
+      const minimumUsefulHeight = Math.min(96, wantedHeight);
+      const placeBelow = spaceBelow >= minimumUsefulHeight || spaceBelow >= spaceAbove;
+      const availableHeight = Math.max(42, placeBelow ? spaceBelow : spaceAbove);
+      const renderedHeight = Math.min(wantedHeight, availableHeight);
+      const popupTop = placeBelow
+        ? Math.max(viewportPadding, belowTop)
+        : Math.max(viewportPadding, caret.top - popupGap - renderedHeight);
+
+      suggestions.style.top = `${popupTop}px`;
+      suggestions.style.maxHeight = `${availableHeight}px`;
+      suggestions.style.visibility = '';
+      suggestions.classList.toggle('is-above-caret', !placeBelow);
+    };
+
+    const closeMentions = () => {
+      suggestions.hidden = true;
+      suggestions.replaceChildren();
+      mentionStart = -1;
+      activeIndex = 0;
+    };
+    const selectMention = (username) => {
+      if (mentionStart < 0) return;
+      mentionInput.setRangeText(`@${username} `, mentionStart, mentionInput.selectionStart, 'end');
+      mentionInput.dispatchEvent(new Event('input', { bubbles: true }));
+      closeMentions();
+      mentionInput.focus();
+    };
+    const renderSuggestions = (users) => {
+      suggestions.replaceChildren();
+      users.forEach((user, index) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = `mention-suggestion role-name-${user.role}`;
+        button.setAttribute('role', 'option');
+        button.setAttribute('aria-selected', String(index === activeIndex));
+        const avatar = document.createElement('img');
+        avatar.src = user.avatar_url || '/images/default-avatar.jpeg';
+        avatar.alt = '';
+        const label = document.createElement('span');
+        label.textContent = `@${user.username}`;
+        button.append(avatar, label);
+        button.addEventListener('mousedown', (event) => event.preventDefault());
+        button.addEventListener('click', () => selectMention(user.username));
+        suggestions.appendChild(button);
+      });
+      suggestions.hidden = users.length === 0;
+      if (!suggestions.hidden) positionMentions();
+    };
+    const updateMentions = () => {
+      window.clearTimeout(debounceTimer);
+      const beforeCursor = mentionInput.value.slice(0, mentionInput.selectionStart);
+      const match = beforeCursor.match(/(^|\s)@([A-Za-z0-9_-]{1,20})$/);
+      if (!match) { closeMentions(); return; }
+      mentionStart = mentionInput.selectionStart - match[2].length - 1;
+      const query = match[2];
+      debounceTimer = window.setTimeout(async () => {
+        requestController?.abort();
+        requestController = new AbortController();
+        try {
+          const response = await fetch(`/api/utilisateurs/suggestions?q=${encodeURIComponent(query)}`, {
+            headers: { Accept: 'application/json' }, signal: requestController.signal, cache: 'no-store',
+          });
+          if (!response.ok) return closeMentions();
+          const payload = await response.json();
+          activeIndex = 0;
+          renderSuggestions(payload.users || []);
+        } catch (error) { if (error.name !== 'AbortError') closeMentions(); }
+      }, 160);
+    };
+    mentionInput.addEventListener('input', updateMentions);
+    mentionInput.addEventListener('click', updateMentions);
+    mentionInput.addEventListener('keydown', (event) => {
+      if (suggestions.hidden) return;
+      const buttons = [...suggestions.querySelectorAll('button')];
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        activeIndex = (activeIndex + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
+        buttons.forEach((button, index) => button.setAttribute('aria-selected', String(index === activeIndex)));
+      } else if (event.key === 'Enter' || event.key === 'Tab') {
+        if (buttons[activeIndex]) { event.preventDefault(); buttons[activeIndex].click(); }
+      } else if (event.key === 'Escape') closeMentions();
+    });
+    mentionInput.addEventListener('scroll', positionMentions);
+    window.addEventListener('resize', positionMentions);
+    window.addEventListener('scroll', positionMentions, true);
+    mentionInput.addEventListener('blur', () => window.setTimeout(closeMentions, 120));
+  }
+
   function replaceSelection(before, after = before) {
     const start = input.selectionStart;
     const end = input.selectionEnd;

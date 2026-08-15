@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#171819">
   <title><%= typeof pageTitle !== 'undefined' ? pageTitle + ' - ' + siteName : siteName %></title>
+  <link rel="icon" type="image/png" sizes="64x64" href="/images/favicon-64.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png">
   <link rel="stylesheet" href="/css/style.css?v=<%= siteVersion %>">
 </head>
 <body class="<%= path.startsWith('/admin') || path.startsWith('/developpeur') ? 'backoffice-body' : '' %>">
@@ -12,7 +14,7 @@
 <header class="site-header">
   <div class="wrap">
     <div class="brand-nav">
-      <a class="logo" href="/"><span class="logo-first"><%= siteName.slice(0, Math.ceil(siteName.length / 2)) %></span><span class="logo-mark"><%= siteName.slice(Math.ceil(siteName.length / 2)) %></span></a>
+      <a class="logo" href="/" aria-label="<%= siteName %> - Accueil"><img src="/images/alchimie-header-logo.png" alt="<%= siteName %>"></a>
       <button class="mobile-menu-toggle" type="button" aria-label="Ouvrir le menu" aria-controls="primary-navigation user-navigation" aria-expanded="false" data-mobile-menu-toggle><span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span></button>
       <nav class="main-nav" id="primary-navigation" aria-label="Navigation principale">
         <a class="<%= path === '/' ? 'active' : '' %>" href="/">Accueil</a>
@@ -27,11 +29,7 @@
         <div class="notification-center">
           <button class="nav-icon notification-trigger" type="button" aria-label="Notifications" aria-expanded="false" data-notification-trigger><span class="glyphicon glyphicon-bell" aria-hidden="true"></span><% if (unreadNotifications > 0) { %><span class="notification-count" data-notification-count><%= unreadNotifications > 99 ? '99+' : unreadNotifications %></span><% } %></button>
           <section class="notification-popover" data-notification-popover hidden>
-            <div class="notification-popover-head"><strong>Notifications</strong><span><%= unreadNotifications %> nouvelle<%= unreadNotifications > 1 ? 's' : '' %></span></div>
-            <div class="notification-list">
-              <% recentNotifications.forEach(notification => { %><a class="notification-item <%= notification.is_read ? '' : 'notification-new' %>" href="/t/<%= notification.thread_id %>?page=<%= notification.thread_page || 1 %>#post-<%= notification.post_id || '' %>"><%- include('avatar', { imageUrl: notification.actor_avatar_url, imageClass: 'mini-avatar mini-avatar-image notification-avatar', altText: '', sanction: notification.actor_active_sanction, sanctionUntil: notification.actor_sanction_ends_at, wrapperClass: 'avatar-status-notification' }) %><span><strong class="role-name-<%= notification.actor_role %>"><%= notification.actor_name %></strong> <%= notification.kind === 'follow' ? 'a publié un message dans le topic suivi' : 'a répondu à ton message dans' %> « <%= notification.thread_title %> ».<time><%= notification.created_at %></time></span></a><% }) %>
-              <% if (!recentNotifications.length) { %><p class="notification-empty">Aucune notification récente.</p><% } %>
-            </div>
+            <%- include('notification-list') %>
           </section>
         </div>
         <a class="user-chip" href="/membre/<%= currentUser.username %>">
@@ -50,6 +48,7 @@
     </nav>
   </div>
 </header>
-<% if (toast) { %><div class="toast toast-<%= toast.type || 'success' %>" role="status" data-toast><span><%= toast.type === 'error' ? '!' : '✓' %></span><p><%= toast.message %></p><button type="button" aria-label="Fermer" data-toast-close>×</button></div><% } %>
+<% if (toast) { %><div class="toast toast-<%= toast.type || 'success' %>" role="status" data-toast data-toast-type="<%= toast.type || 'success' %>"><span><%= toast.type === 'error' ? '!' : '✓' %></span><p><%= toast.message %></p><button type="button" aria-label="Fermer" data-toast-close>×</button></div><% } %>
 <main class="wrap content">
 <script src="/js/ui.js?v=<%= siteVersion %>" defer></script>
+<% if (currentUser) { %><script src="/js/stickers.js?v=<%= siteVersion %>" defer></script><% } %>

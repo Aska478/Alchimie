@@ -24,6 +24,8 @@ const accountRoutes = require('./routes/account');
 const adminRoutes = require('./routes/admin');
 const communityRoutes = require('./routes/community');
 const notificationRoutes = require('./routes/notifications');
+const userRoutes = require('./routes/users');
+const stickerRoutes = require('./routes/stickers');
 const presenceRoutes = require('./routes/presence');
 const privateMessageRoutes = require('./routes/private-messages');
 const realtimeRoutes = require('./routes/realtime');
@@ -35,6 +37,7 @@ const { csrfProtection } = require('./middleware/csrf');
 const botShield = require('./middleware/bot-shield');
 const { inputGuard } = require('./middleware/input-guard');
 const { isGifAvatar, rankForPoints } = require('./utils/points');
+const { getTopicTitleMaxLength } = require('./utils/site-settings');
 
 const app = express();
 const PORT = Math.min(65535, Math.max(1, Number.parseInt(process.env.PORT, 10) || 3000));
@@ -86,7 +89,7 @@ app.use(
         styleSrcAttr: ["'unsafe-inline'"],
         scriptSrc: ["'self'"],
         scriptSrcAttr: ["'none'"],
-        imgSrc: ["'self'", 'data:', 'https:'],
+        imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
         fontSrc: ["'self'"],
         connectSrc: ["'self'"],
         mediaSrc: ["'self'"],
@@ -178,6 +181,7 @@ app.use((req, res, next) => {
 });
 
 const legalPlaceholder = 'À compléter avant la mise en ligne publique';
+const defaultContactEmail = 'alchimiesbs@outlook.fr';
 const legalInformation = Object.freeze({
   publisherName: process.env.LEGAL_PUBLISHER_NAME || legalPlaceholder,
   publisherStatus: process.env.LEGAL_PUBLISHER_STATUS || legalPlaceholder,
@@ -185,7 +189,7 @@ const legalInformation = Object.freeze({
   publicationDirector: process.env.LEGAL_PUBLICATION_DIRECTOR || legalPlaceholder,
   hostName: process.env.LEGAL_HOST_NAME || legalPlaceholder,
   hostAddress: process.env.LEGAL_HOST_ADDRESS || legalPlaceholder,
-  contactEmail: process.env.CONTACT_EMAIL || legalPlaceholder,
+  contactEmail: process.env.CONTACT_EMAIL || defaultContactEmail,
   updatedAt: process.env.LEGAL_UPDATED_AT || '14 août 2026',
   placeholder: legalPlaceholder,
 });
@@ -208,7 +212,7 @@ app.use((req, res, next) => {
   res.locals.siteVersion = packageInfo.version;
   res.locals.siteStartYear = Number.parseInt(process.env.SITE_START_YEAR, 10) || 2026;
   res.locals.currentYear = new Date().getFullYear();
-  res.locals.contactEmail = process.env.CONTACT_EMAIL || '';
+  res.locals.contactEmail = process.env.CONTACT_EMAIL || defaultContactEmail;
   res.locals.reportEmail = process.env.REPORT_EMAIL || process.env.CONTACT_EMAIL || '';
   res.locals.webmasters = getWebmasters();
   res.locals.legal = legalInformation;
@@ -222,6 +226,7 @@ app.use((req, res, next) => {
   res.locals.formatPrivateMessageBody = formatPrivateMessageBody;
   res.locals.rankForPoints = rankForPoints;
   res.locals.isGifAvatar = isGifAvatar;
+  res.locals.topicTitleMaxLength = getTopicTitleMaxLength();
   res.locals.onlineCount = needsPageChrome(req) ? getOnlineCount() : 0;
   res.locals.toast = req.session.toast || null;
   if (req.session.toast) delete req.session.toast;
@@ -234,6 +239,8 @@ app.use('/', accountRoutes);
 app.use('/', adminRoutes);
 app.use('/', communityRoutes);
 app.use('/', notificationRoutes);
+app.use('/', userRoutes);
+app.use('/', stickerRoutes);
 app.use('/', presenceRoutes);
 app.use('/', privateMessageRoutes);
 app.use('/', realtimeRoutes);
