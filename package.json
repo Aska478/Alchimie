@@ -1,6 +1,6 @@
 {
   "name": "forum-avenoel-like",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Alchimie, forum communautaire web auto-hébergé",
   "main": "server.js",
   "scripts": {

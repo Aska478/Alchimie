@@ -181,6 +181,7 @@ app.use((req, res, next) => {
 });
 
 const legalPlaceholder = 'À compléter avant la mise en ligne publique';
+const defaultContactEmail = 'alchimiesbs@outlook.fr';
 const legalInformation = Object.freeze({
   publisherName: process.env.LEGAL_PUBLISHER_NAME || legalPlaceholder,
   publisherStatus: process.env.LEGAL_PUBLISHER_STATUS || legalPlaceholder,
@@ -188,7 +189,7 @@ const legalInformation = Object.freeze({
   publicationDirector: process.env.LEGAL_PUBLICATION_DIRECTOR || legalPlaceholder,
   hostName: process.env.LEGAL_HOST_NAME || legalPlaceholder,
   hostAddress: process.env.LEGAL_HOST_ADDRESS || legalPlaceholder,
-  contactEmail: process.env.CONTACT_EMAIL || legalPlaceholder,
+  contactEmail: process.env.CONTACT_EMAIL || defaultContactEmail,
   updatedAt: process.env.LEGAL_UPDATED_AT || '14 août 2026',
   placeholder: legalPlaceholder,
 });
@@ -211,7 +212,7 @@ app.use((req, res, next) => {
   res.locals.siteVersion = packageInfo.version;
   res.locals.siteStartYear = Number.parseInt(process.env.SITE_START_YEAR, 10) || 2026;
   res.locals.currentYear = new Date().getFullYear();
-  res.locals.contactEmail = process.env.CONTACT_EMAIL || '';
+  res.locals.contactEmail = process.env.CONTACT_EMAIL || defaultContactEmail;
   res.locals.reportEmail = process.env.REPORT_EMAIL || process.env.CONTACT_EMAIL || '';
   res.locals.webmasters = getWebmasters();
   res.locals.legal = legalInformation;

@@ -91,11 +91,89 @@
     suggestions.hidden = true;
     suggestions.setAttribute('role', 'listbox');
     suggestions.setAttribute('aria-label', 'Suggestions de membres');
-    mentionInput.parentElement.appendChild(suggestions);
+    document.body.appendChild(suggestions);
     let mentionStart = -1;
     let activeIndex = 0;
     let requestController = null;
     let debounceTimer = null;
+
+    const getCaretPosition = () => {
+      const inputRect = mentionInput.getBoundingClientRect();
+      const inputStyle = window.getComputedStyle(mentionInput);
+      const mirror = document.createElement('div');
+      const copiedProperties = [
+        'boxSizing', 'fontFamily', 'fontSize', 'fontStyle', 'fontWeight', 'letterSpacing',
+        'lineHeight', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
+        'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth',
+        'textAlign', 'textIndent', 'textTransform', 'wordBreak', 'wordSpacing', 'tabSize',
+      ];
+      mirror.style.position = 'fixed';
+      mirror.style.top = '0';
+      mirror.style.left = '-9999px';
+      mirror.style.width = `${inputRect.width}px`;
+      mirror.style.height = 'auto';
+      mirror.style.visibility = 'hidden';
+      mirror.style.pointerEvents = 'none';
+      mirror.style.whiteSpace = 'pre-wrap';
+      mirror.style.overflow = 'hidden';
+      mirror.style.overflowWrap = 'break-word';
+      copiedProperties.forEach((property) => {
+        mirror.style[property] = inputStyle[property];
+      });
+
+      const beforeCaret = mentionInput.value.slice(0, mentionInput.selectionStart);
+      mirror.textContent = beforeCaret.endsWith('\n') ? `${beforeCaret}\u200b` : beforeCaret;
+      const marker = document.createElement('span');
+      marker.textContent = '\u200b';
+      mirror.appendChild(marker);
+      document.body.appendChild(mirror);
+
+      const lineHeight = Number.parseFloat(inputStyle.lineHeight)
+        || Number.parseFloat(inputStyle.fontSize) * 1.55;
+      const position = {
+        left: inputRect.left + marker.offsetLeft - mentionInput.scrollLeft,
+        top: inputRect.top + marker.offsetTop - mentionInput.scrollTop,
+        height: lineHeight,
+      };
+      mirror.remove();
+      return position;
+    };
+
+    const positionMentions = () => {
+      if (suggestions.hidden) return;
+      const viewportPadding = 8;
+      const popupGap = 6;
+      const inputRect = mentionInput.getBoundingClientRect();
+      const caret = getCaretPosition();
+      const popupWidth = Math.min(360, inputRect.width, window.innerWidth - (viewportPadding * 2));
+      const popupLeft = Math.min(
+        Math.max(viewportPadding, caret.left),
+        window.innerWidth - popupWidth - viewportPadding,
+      );
+
+      suggestions.style.visibility = 'hidden';
+      suggestions.style.width = `${popupWidth}px`;
+      suggestions.style.left = `${popupLeft}px`;
+      suggestions.style.top = '0';
+      suggestions.style.maxHeight = '230px';
+
+      const wantedHeight = Math.min(230, suggestions.scrollHeight);
+      const belowTop = caret.top + caret.height + popupGap;
+      const spaceBelow = window.innerHeight - belowTop - viewportPadding;
+      const spaceAbove = caret.top - popupGap - viewportPadding;
+      const minimumUsefulHeight = Math.min(96, wantedHeight);
+      const placeBelow = spaceBelow >= minimumUsefulHeight || spaceBelow >= spaceAbove;
+      const availableHeight = Math.max(42, placeBelow ? spaceBelow : spaceAbove);
+      const renderedHeight = Math.min(wantedHeight, availableHeight);
+      const popupTop = placeBelow
+        ? Math.max(viewportPadding, belowTop)
+        : Math.max(viewportPadding, caret.top - popupGap - renderedHeight);
+
+      suggestions.style.top = `${popupTop}px`;
+      suggestions.style.maxHeight = `${availableHeight}px`;
+      suggestions.style.visibility = '';
+      suggestions.classList.toggle('is-above-caret', !placeBelow);
+    };
 
     const closeMentions = () => {
       suggestions.hidden = true;
@@ -129,6 +207,7 @@
         suggestions.appendChild(button);
       });
       suggestions.hidden = users.length === 0;
+      if (!suggestions.hidden) positionMentions();
     };
     const updateMentions = () => {
       window.clearTimeout(debounceTimer);
@@ -164,6 +243,9 @@
         if (buttons[activeIndex]) { event.preventDefault(); buttons[activeIndex].click(); }
       } else if (event.key === 'Escape') closeMentions();
     });
+    mentionInput.addEventListener('scroll', positionMentions);
+    window.addEventListener('resize', positionMentions);
+    window.addEventListener('scroll', positionMentions, true);
     mentionInput.addEventListener('blur', () => window.setTimeout(closeMentions, 120));
   }
 

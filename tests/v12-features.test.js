@@ -87,6 +87,27 @@ test('topic composers stay constrained and native stickers use a distinct pictog
   assert.match(toolbar, /data-editor-native-stickers[^>]*>[\s\S]*?glyphicon-tags/);
 });
 
+test('mention suggestions follow the caret and stay inside the visible viewport', () => {
+  const editor = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'editor.js'), 'utf8');
+  const stylesheet = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'style.css'), 'utf8');
+  assert.match(editor, /document\.body\.appendChild\(suggestions\)/);
+  assert.match(editor, /const getCaretPosition = \(\) =>/);
+  assert.match(editor, /window\.innerWidth - popupWidth - viewportPadding/);
+  assert.match(editor, /window\.innerHeight - belowTop - viewportPadding/);
+  assert.match(stylesheet, /\.mention-suggestions \{ position: fixed; z-index: 2500;/);
+});
+
+test('the public header uses the Alchimie logos and keeps the topic author badge inline', () => {
+  const header = fs.readFileSync(path.join(__dirname, '..', 'views', 'partials', 'header.ejs'), 'utf8');
+  const post = fs.readFileSync(path.join(__dirname, '..', 'views', 'partials', 'public-post.ejs'), 'utf8');
+  const stylesheet = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'style.css'), 'utf8');
+  assert.match(header, /href="\/images\/favicon-64\.png"/);
+  assert.match(header, /src="\/images\/alchimie-header-logo\.png"/);
+  assert.match(post, /class="post-author-line"/);
+  assert.match(stylesheet, /\.post-author-line \{ min-width: 0; display: flex; align-items: center;/);
+  assert.match(stylesheet, /\.topic-author-badge \{ flex: 0 0 auto;/);
+});
+
 test('SMTP delivery requires a complete sender and enforces modern TLS', () => {
   const previous = Object.fromEntries(
     ['SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURE', 'SMTP_USER', 'SMTP_PASS', 'MAIL_FROM']

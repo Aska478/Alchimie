@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#171819">
   <title><%= typeof pageTitle !== 'undefined' ? pageTitle + ' - ' + siteName : siteName %></title>
+  <link rel="icon" type="image/png" sizes="64x64" href="/images/favicon-64.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png">
   <link rel="stylesheet" href="/css/style.css?v=<%= siteVersion %>">
 </head>
 <body class="<%= path.startsWith('/admin') || path.startsWith('/developpeur') ? 'backoffice-body' : '' %>">
@@ -12,7 +14,7 @@
 <header class="site-header">
   <div class="wrap">
     <div class="brand-nav">
-      <a class="logo" href="/"><span class="logo-first"><%= siteName.slice(0, Math.ceil(siteName.length / 2)) %></span><span class="logo-mark"><%= siteName.slice(Math.ceil(siteName.length / 2)) %></span></a>
+      <a class="logo" href="/" aria-label="<%= siteName %> - Accueil"><img src="/images/alchimie-header-logo.png" alt="<%= siteName %>"></a>
       <button class="mobile-menu-toggle" type="button" aria-label="Ouvrir le menu" aria-controls="primary-navigation user-navigation" aria-expanded="false" data-mobile-menu-toggle><span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span></button>
       <nav class="main-nav" id="primary-navigation" aria-label="Navigation principale">
         <a class="<%= path === '/' ? 'active' : '' %>" href="/">Accueil</a>
