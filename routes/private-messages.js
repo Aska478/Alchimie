@@ -11,6 +11,7 @@ const {
 const { publishPrivateMessage } = require('../utils/realtime');
 const { claimPrivateUploads } = require('./uploads');
 const { protectPrivateMessage, revealPrivateMessage } = require('../utils/encryption');
+const { assertActiveStickerUsage, recordStickerUsage } = require('../utils/stickers');
 
 const router = express.Router();
 const MESSAGES_PER_PAGE = 25;
@@ -108,6 +109,7 @@ router.post('/messages/nouveau', requireAuth, privateMessageLimiter, requirePriv
 
   if (title.length < 2) return renderError('Le titre doit contenir au moins 2 caractères.');
   if (!body) return renderError('Le premier message ne peut pas être vide.');
+  try { assertActiveStickerUsage(body); } catch (error) { return renderError(error.message); }
 
   const participantNames = parseParticipantNames(rawParticipants);
   if (!participantNames.length) return renderError('Ajoute au moins un destinataire.');
@@ -150,6 +152,7 @@ router.post('/messages/nouveau', requireAuth, privateMessageLimiter, requirePriv
     return { conversationId, messageId: messageInfo.lastInsertRowid };
   });
   const created = createConversation();
+  recordStickerUsage(body);
   publishPrivateMessage({
     conversationId: created.conversationId,
     messageId: created.messageId,
@@ -426,6 +429,10 @@ router.post('/messages/:id/repondre', requireAuth, privateMessageLimiter, requir
     if (wantsJson(req)) return res.status(400).json({ error: 'Le message privé ne peut pas être vide.' });
     return res.redirect(`/messages/${conversation.id}`);
   }
+  try { assertActiveStickerUsage(body); } catch (error) {
+    if (wantsJson(req)) return res.status(400).json({ error: error.message });
+    return redirectToConversation(req, res, conversation.id, 'error', error.message);
+  }
   const delay = lastPrivateMessageDelay(req.user.id);
   if (delay) {
     const message = `Patiente encore ${delay} seconde(s) avant d'envoyer un autre message privé.`;
@@ -458,6 +465,7 @@ router.post('/messages/:id/repondre', requireAuth, privateMessageLimiter, requir
     }
     throw error;
   }
+  recordStickerUsage(body);
   const total = db.prepare('SELECT COUNT(*) AS count FROM private_messages WHERE conversation_id = ?').get(conversation.id).count;
   const page = Math.max(1, Math.ceil(total / MESSAGES_PER_PAGE));
   publishPrivateMessage({ conversationId: conversation.id, messageId, senderId: req.user.id });

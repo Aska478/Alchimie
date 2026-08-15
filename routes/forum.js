@@ -7,7 +7,10 @@ const { cleanBody } = require('../utils/sanitize');
 const { formatBio, youtubeEmbedUrl } = require('../utils/profile');
 const { MODERATION_ROLES, ADMIN_ROLES, canModerateTarget, logModeration, getActiveSanction } = require('../utils/moderation');
 const { recalculateContentCounters } = require('../utils/content');
-const { publishPublicMessage } = require('../utils/realtime');
+const { publishPublicMessage, publishNotification } = require('../utils/realtime');
+const { resolveMentionedUsers } = require('../utils/mentions');
+const { getTopicTitleMaxLength } = require('../utils/site-settings');
+const { assertActiveStickerUsage, recordStickerUsage } = require('../utils/stickers');
 const { getPrimaryForum } = require('../db/core-structure');
 const {
   POINT_RULES, adjustPoints, canAccessBlackTopics, isGifAvatar, rankForPoints,
@@ -18,7 +21,6 @@ const router = express.Router();
 const POSTS_PER_PAGE = 20;
 const THREADS_PER_PAGE = 20;
 const THREAD_TITLE_MIN_LENGTH = 3;
-const THREAD_TITLE_MAX_LENGTH = 36;
 const POST_MERGE_WINDOW_SECONDS = Math.min(
   900,
   Math.max(30, Number.parseInt(process.env.POST_MERGE_WINDOW_SECONDS, 10) || 300)
@@ -229,6 +231,7 @@ router.get('/f/:slug', (req, res) => {
     oldBody: threadDraft?.oldBody || '',
     oldIsBlack: Boolean(threadDraft?.oldIsBlack),
     canCreateBlackTopic: canAccessBlackTopics(req.user),
+    titleMaxLength: getTopicTitleMaxLength(),
   });
 });
 
@@ -247,11 +250,16 @@ router.post('/f/:slug/nouveau-sujet', requireAuth, writeLimiter, (req, res) => {
   const title = normalizeThreadTitle(req.body.title);
   const body = cleanBody(req.body.body).slice(0, 20000);
   const isBlack = req.body.is_black === '1';
+  const titleMaxLength = getTopicTitleMaxLength();
+  try { assertActiveStickerUsage(body); } catch (error) {
+    req.session.threadDraft = { forumSlug: forum.slug, error: error.message, oldTitle: title, oldBody: req.body.body || '', oldIsBlack: isBlack };
+    return res.redirect(`/f/${forum.slug}#nouveau-sujet`);
+  }
 
-  if (threadTitleLength(title) > THREAD_TITLE_MAX_LENGTH) {
+  if (threadTitleLength(title) > titleMaxLength) {
     req.session.threadDraft = {
       forumSlug: forum.slug,
-      error: `Le titre ne peut pas dépasser ${THREAD_TITLE_MAX_LENGTH} caractères.`,
+      error: `Le titre ne peut pas dépasser ${titleMaxLength} caractères.`,
       oldTitle: title,
       oldBody: req.body.body || '',
       oldIsBlack: isBlack,
@@ -281,6 +289,17 @@ router.post('/f/:slug/nouveau-sujet', requireAuth, writeLimiter, (req, res) => {
     return res.redirect(`/f/${forum.slug}#nouveau-sujet`);
   }
 
+  let mentionedUsers;
+  try {
+    mentionedUsers = resolveMentionedUsers(body, req.user.id);
+  } catch (error) {
+    req.session.threadDraft = {
+      forumSlug: forum.slug, error: error.message, oldTitle: title,
+      oldBody: req.body.body || '', oldIsBlack: isBlack,
+    };
+    return res.redirect(`/f/${forum.slug}#nouveau-sujet`);
+  }
+
   const lastThread = db.prepare(
     `SELECT CAST((julianday('now') - julianday(created_at)) * 86400 AS INTEGER) AS elapsed
      FROM threads WHERE user_id = ? ORDER BY created_at DESC LIMIT 1`
@@ -305,7 +324,7 @@ router.post('/f/:slug/nouveau-sujet', requireAuth, writeLimiter, (req, res) => {
 
   const tx = db.transaction(() => {
     const { lastInsertRowid: threadId } = insertThread.run(forum.id, req.user.id, title, isBlack ? 1 : 0);
-    insertPost.run(threadId, req.user.id, body);
+    const { lastInsertRowid: postId } = insertPost.run(threadId, req.user.id, body);
     db.prepare(
       'INSERT OR IGNORE INTO thread_follows (user_id, thread_id) VALUES (?, ?)'
     ).run(req.user.id, threadId);
@@ -313,9 +332,17 @@ router.post('/f/:slug/nouveau-sujet', requireAuth, writeLimiter, (req, res) => {
     db.prepare('UPDATE forums SET thread_count = thread_count + 1, post_count = post_count + 1 WHERE id = ?').run(forum.id);
     db.prepare('UPDATE users SET message_count = message_count + 1 WHERE id = ?').run(req.user.id);
     adjustPoints(req.user.id, POINT_RULES.topicCreated);
-    return threadId;
+    mentionedUsers.forEach((recipient) => {
+      db.prepare(
+        `INSERT INTO notifications (user_id, actor_id, post_id, thread_id, kind)
+         VALUES (?, ?, ?, ?, 'mention')`
+      ).run(recipient.id, req.user.id, postId, threadId);
+    });
+    return { threadId, postId };
   });
-  const threadId = tx();
+  const { threadId } = tx();
+  recordStickerUsage(body);
+  mentionedUsers.forEach((recipient) => publishNotification(recipient.id));
   req.session.toast = { type: 'success', message: 'Le topic a bien été publié.' };
   res.redirect(`/t/${threadId}`);
 });
@@ -403,6 +430,7 @@ router.get('/t/:id', (req, res) => {
 
   res.render('thread', {
     thread, forum, posts, pollsByPost, page, totalPages, firstUnread, isFollowing,
+    topicTitleMaxLength: getTopicTitleMaxLength(),
   });
 });
 
@@ -554,6 +582,11 @@ router.post('/t/:id/repondre', requireAuth, writeLimiter, (req, res) => {
     if (wantsJson(req)) return res.status(400).json({ error: 'Le message ne peut pas être vide.' });
     return res.redirect(`/t/${thread.id}`);
   }
+  try { assertActiveStickerUsage(body); } catch (error) {
+    if (wantsJson(req)) return res.status(400).json({ error: error.message });
+    req.session.toast = { type: 'error', message: error.message };
+    return res.redirect(`/t/${thread.id}#bas`);
+  }
 
   const lastPost = db.prepare(
     `SELECT CAST((julianday('now') - julianday(created_at)) * 86400 AS INTEGER) AS elapsed
@@ -577,6 +610,14 @@ router.post('/t/:id/repondre', requireAuth, writeLimiter, (req, res) => {
     .filter(Boolean)
     .slice(0, 10);
   const hasPoll = Boolean(pollQuestion && pollOptions.length >= 2);
+  let mentionedUsers;
+  try {
+    mentionedUsers = resolveMentionedUsers(body, req.user.id);
+  } catch (error) {
+    if (wantsJson(req)) return res.status(400).json({ error: error.message });
+    req.session.toast = { type: 'error', message: error.message };
+    return res.redirect(`/t/${thread.id}#bas`);
+  }
   const previousPost = db.prepare(
     `SELECT posts.id, posts.user_id, posts.body,
       CAST((julianday('now') - julianday(posts.created_at)) * 86400 AS INTEGER) AS elapsed,
@@ -641,19 +682,19 @@ router.post('/t/:id/repondre', requireAuth, writeLimiter, (req, res) => {
          VALUES (?, ?, ?, ?, 'reply')`
       ).run(directRecipientId, req.user.id, postId, thread.id);
     }
-    db.prepare(
-      `INSERT INTO notifications (user_id, actor_id, post_id, thread_id, kind)
-       SELECT follows.user_id, ?, ?, ?, 'follow'
-       FROM thread_follows follows
-       WHERE follows.thread_id = ? AND follows.user_id != ?
-         AND follows.user_id != COALESCE(?, -1)`
-    ).run(
-      req.user.id, postId, thread.id, thread.id,
-      req.user.id, directRecipientId
-    );
-    return { postId, merged: canMergeWithPrevious };
+    const mentionRecipients = mentionedUsers.filter((recipient) => recipient.id !== directRecipientId);
+    mentionRecipients.forEach((recipient) => {
+      db.prepare(
+        `INSERT INTO notifications (user_id, actor_id, post_id, thread_id, kind)
+         VALUES (?, ?, ?, ?, 'mention')`
+      ).run(recipient.id, req.user.id, postId, thread.id);
+    });
+    return { postId, merged: canMergeWithPrevious, directRecipientId, mentionRecipients };
   });
-  const { postId: newPostId, merged } = tx();
+  const { postId: newPostId, merged, directRecipientId, mentionRecipients } = tx();
+  recordStickerUsage(body);
+  if (directRecipientId) publishNotification(directRecipientId);
+  mentionRecipients.forEach((recipient) => publishNotification(recipient.id));
 
   const totalPages = Math.max(1, Math.ceil((thread.post_count + (merged ? 0 : 1)) / POSTS_PER_PAGE));
   markThreadRead(req.user.id, thread.id, newPostId, { activityRead: true });
@@ -715,7 +756,7 @@ router.get(
       thread,
       error: null,
       titleMinLength: THREAD_TITLE_MIN_LENGTH,
-      titleMaxLength: THREAD_TITLE_MAX_LENGTH,
+      titleMaxLength: getTopicTitleMaxLength(),
     });
   }
 );
@@ -736,12 +777,13 @@ router.post(
 
     const title = normalizeThreadTitle(req.body.title);
     const length = threadTitleLength(title);
-    if (length < THREAD_TITLE_MIN_LENGTH || length > THREAD_TITLE_MAX_LENGTH) {
+    const titleMaxLength = getTopicTitleMaxLength();
+    if (length < THREAD_TITLE_MIN_LENGTH || length > titleMaxLength) {
       return res.status(400).render('edit-thread-title', {
         thread: { ...thread, title },
-        error: `Le titre doit contenir entre ${THREAD_TITLE_MIN_LENGTH} et ${THREAD_TITLE_MAX_LENGTH} caractères.`,
+        error: `Le titre doit contenir entre ${THREAD_TITLE_MIN_LENGTH} et ${titleMaxLength} caractères.`,
         titleMinLength: THREAD_TITLE_MIN_LENGTH,
-        titleMaxLength: THREAD_TITLE_MAX_LENGTH,
+        titleMaxLength,
       });
     }
 

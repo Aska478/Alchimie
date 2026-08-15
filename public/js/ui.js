@@ -96,6 +96,8 @@
           window.dispatchEvent(new CustomEvent('avebar:private-message', { detail: payload }));
         } else if (payload.kind === 'typing') {
           window.dispatchEvent(new CustomEvent('avebar:private-typing', { detail: payload }));
+        } else if (payload.kind === 'notification') {
+          window.dispatchEvent(new CustomEvent('alchimie:notification'));
         }
       } catch { /* le flux se reconnectera si le message est incomplet */ }
     });
@@ -104,17 +106,66 @@
 
   const trigger = document.querySelector('[data-notification-trigger]');
   const popover = document.querySelector('[data-notification-popover]');
-  if (trigger && popover) trigger.addEventListener('click', async () => {
+  const setNotificationCount = (count) => {
+    if (!trigger) return;
+    trigger.querySelector('[data-notification-count]')?.remove();
+    if (count > 0) {
+      const badge = document.createElement('span');
+      badge.className = 'notification-count';
+      badge.dataset.notificationCount = '';
+      badge.textContent = count > 99 ? '99+' : String(count);
+      trigger.appendChild(badge);
+    }
+    trigger.setAttribute('aria-label', count > 0 ? `Notifications - ${count} nouvelle${count > 1 ? 's' : ''}` : 'Notifications');
+  };
+  const addCsrfToNotificationForms = () => {
+    popover?.querySelectorAll('form[method="POST"]').forEach((form) => {
+      if (form.querySelector('input[name="csrf_token"]')) return;
+      const field = document.createElement('input');
+      field.type = 'hidden';
+      field.name = 'csrf_token';
+      field.value = csrfToken;
+      form.prepend(field);
+    });
+  };
+  const refreshNotifications = async () => {
+    if (!popover) return;
+    try {
+      const response = await fetch('/notifications/fragment', { headers: { Accept: 'application/json' }, cache: 'no-store' });
+      if (!response.ok) return;
+      const payload = await response.json();
+      popover.innerHTML = payload.html;
+      addCsrfToNotificationForms();
+      setNotificationCount(payload.unreadNotifications || 0);
+    } catch { /* le prochain événement réessaiera */ }
+  };
+  if (trigger && popover) trigger.addEventListener('click', () => {
     const willOpen = popover.hidden;
     popover.hidden = !willOpen;
     trigger.setAttribute('aria-expanded', String(willOpen));
-    if (willOpen) {
-      const count = trigger.querySelector('[data-notification-count]');
-      if (count) count.remove();
-      popover.querySelectorAll('.notification-new').forEach((item) => item.classList.remove('notification-new'));
-      try { await fetch('/notifications/lues', { method: 'POST', headers: { Accept: 'application/json', 'X-CSRF-Token': csrfToken } }); } catch { /* prochaine ouverture */ }
+  });
+  document.addEventListener('click', async (event) => {
+    const deleteButton = event.target.closest('[data-notification-delete]');
+    if (deleteButton) {
+      event.preventDefault();
+      deleteButton.disabled = true;
+      try {
+        const response = await fetch(`/notifications/${deleteButton.dataset.notificationDelete}/supprimer`, {
+          method: 'POST', headers: { Accept: 'application/json', 'X-CSRF-Token': csrfToken },
+        });
+        if (response.ok) await refreshNotifications();
+      } finally { deleteButton.disabled = false; }
+      return;
+    }
+    if (event.target.closest('[data-notifications-read-all]')) {
+      event.preventDefault();
+      const response = await fetch('/notifications/lues', {
+        method: 'POST', headers: { Accept: 'application/json', 'X-CSRF-Token': csrfToken },
+      }).catch(() => null);
+      if (response?.ok) await refreshNotifications();
     }
   });
+  window.addEventListener('alchimie:notification', refreshNotifications);
   document.addEventListener('click', (event) => {
     if (trigger && popover && !popover.hidden && !popover.contains(event.target) && !trigger.contains(event.target)) {
       popover.hidden = true;

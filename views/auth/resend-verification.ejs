@@ -1,0 +1,16 @@
+<%- include('../partials/header') %>
+<section class="auth-card">
+  <p class="eyebrow">Validation du compte</p>
+  <h1>Renvoyer le mail</h1>
+  <p class="form-help">Vérifie d’abord les spams ou courriers indésirables. Si une inscription en attente correspond aux informations saisies, un nouveau lien valable 24 heures sera envoyé.</p>
+  <% if (error) { %><p class="error notice"><%= error %></p><% } %>
+  <% if (success) { %><p class="success notice">Si une inscription correspond, un nouveau lien vient d’être envoyé. Pense à vérifier les spams.</p><% } %>
+  <form action="/renvoyer-validation" method="POST" class="std-form narrow">
+    <label for="resend-username">Pseudo</label>
+    <input id="resend-username" type="text" name="username" value="<%= oldUsername %>" minlength="3" maxlength="20" required autocomplete="username">
+    <label for="resend-email">Adresse e-mail</label>
+    <input id="resend-email" type="email" name="email" value="<%= oldEmail %>" maxlength="254" required autocomplete="email">
+    <button class="btn" type="submit">Renvoyer le lien</button>
+  </form>
+</section>
+<%- include('../partials/footer') %>

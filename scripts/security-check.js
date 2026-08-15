@@ -136,7 +136,7 @@ validateDeploymentFile('server.js', [
   { label: 'Helmet actif', pattern: /app\.use\(\s*helmet\(/ },
 ]);
 validateDeploymentFile('routes/uploads.js', [
-  { label: 'décodage et réencodage des images', pattern: /processUploadedImage\(req\.body\)/ },
+  { label: 'décodage et réencodage des images', pattern: /processUploadedImage\(req\.body(?:,|\))/ },
   { label: 'quota atomique', pattern: /db\.transaction\(\(image\)/ },
   { label: 'liens symboliques refusés', pattern: /lstatSync\(absolutePath\)/ },
   { label: 'contrôle d’intégrité à la lecture', pattern: /upload_integrity_mismatch/ },

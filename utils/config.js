@@ -59,6 +59,17 @@ function validateProductionEnvironment() {
   if (!Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535) {
     problems.push('SMTP_PORT doit être un port TCP valide');
   }
+  if (!['true', 'false'].includes(String(process.env.SMTP_SECURE || ''))) {
+    problems.push('SMTP_SECURE doit valoir true ou false');
+  }
+  if (smtpPort === 465 && process.env.SMTP_SECURE !== 'true') {
+    problems.push('SMTP_SECURE doit valoir true avec le port SMTP 465');
+  }
+  const mailFrom = String(process.env.MAIL_FROM || '');
+  const senderAddress = mailFrom.match(/<([^<>]+)>\s*$/)?.[1] || mailFrom;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(senderAddress.trim())) {
+    problems.push('MAIL_FROM doit contenir une adresse e-mail expéditrice valide');
+  }
   if (process.env.ADMIN_PASSWORD && isPlaceholder(process.env.ADMIN_PASSWORD)) {
     problems.push('ADMIN_PASSWORD ne peut pas conserver sa valeur d’exemple');
   }

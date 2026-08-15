@@ -40,7 +40,7 @@ function assertMetadata(metadata) {
   return { width, frameHeight, pages };
 }
 
-async function processUploadedImage(source) {
+async function processUploadedImage(source, options = {}) {
   if (!Buffer.isBuffer(source) || source.length < 12) {
     throw uploadError('INVALID_IMAGE', 'Image illisible.');
   }
@@ -57,16 +57,28 @@ async function processUploadedImage(source) {
   }
 
   const { width, frameHeight, pages } = assertMetadata(metadata);
+  const outputDimension = Math.min(
+    MAX_OUTPUT_DIMENSION,
+    Math.max(64, Number.parseInt(options.maxOutputDimension, 10) || MAX_OUTPUT_DIMENSION)
+  );
   let pipeline = sharp(source, {
     animated: pages > 1,
     failOn: 'error',
     limitInputPixels: MAX_SOURCE_PIXELS,
   }).rotate();
 
-  if (pages === 1 && (width > MAX_OUTPUT_DIMENSION || frameHeight > MAX_OUTPUT_DIMENSION)) {
+  if (options.square) {
     pipeline = pipeline.resize({
-      width: MAX_OUTPUT_DIMENSION,
-      height: MAX_OUTPUT_DIMENSION,
+      width: outputDimension,
+      height: outputDimension,
+      fit: 'cover',
+      position: options.position || 'centre',
+      withoutEnlargement: false,
+    });
+  } else if (width > outputDimension || frameHeight > outputDimension) {
+    pipeline = pipeline.resize({
+      width: outputDimension,
+      height: outputDimension,
       fit: 'inside',
       withoutEnlargement: true,
     });

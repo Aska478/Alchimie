@@ -5,6 +5,168 @@
   const preview = form.querySelector('[data-editor-preview]');
   const previewContent = form.querySelector('[data-editor-preview-content]');
 
+  const draftKey = form.dataset.draftKey ? `alchimie:draft:${form.dataset.draftKey}` : '';
+  if (draftKey) {
+    const draftStatus = form.querySelector('[data-draft-status]');
+    const draftClear = form.querySelector('[data-draft-clear]');
+    const markerKey = 'alchimie:draft:submitted';
+    const lifetime = 30 * 24 * 60 * 60 * 1000;
+    const draftFields = [...form.querySelectorAll('input[name], textarea[name]')]
+      .filter((field) => field.type !== 'file' && field.name !== 'csrf_token');
+    const meaningfulContent = () => draftFields.some((field) => (
+      field.type === 'checkbox' ? field.checked : String(field.value || '').trim()
+    ));
+    const clearDraft = () => {
+      try { localStorage.removeItem(draftKey); } catch (_error) { /* stockage privé indisponible */ }
+      if (draftStatus) draftStatus.hidden = true;
+      if (draftClear) draftClear.hidden = true;
+    };
+    try {
+      Object.keys(localStorage).filter((key) => key.startsWith('alchimie:draft:')).forEach((key) => {
+        if (key === markerKey) return;
+        try {
+          const saved = JSON.parse(localStorage.getItem(key));
+          if (!saved?.savedAt || Date.now() - saved.savedAt > lifetime) localStorage.removeItem(key);
+        } catch (_error) { localStorage.removeItem(key); }
+      });
+      const submitted = JSON.parse(sessionStorage.getItem(markerKey) || 'null');
+      const successfulSubmission = submitted?.key === draftKey
+        && document.querySelector('[data-toast][data-toast-type="success"]');
+      if (successfulSubmission) {
+        localStorage.removeItem(draftKey);
+        sessionStorage.removeItem(markerKey);
+      }
+      if (submitted?.key && submitted.key !== draftKey) {
+        localStorage.removeItem(submitted.key);
+        sessionStorage.removeItem(markerKey);
+      }
+      const saved = JSON.parse(localStorage.getItem(draftKey) || 'null');
+      if (!successfulSubmission && saved?.savedAt && Date.now() - saved.savedAt <= lifetime && !meaningfulContent()) {
+        draftFields.forEach((field) => {
+          if (!(field.name in saved.fields)) return;
+          if (field.type === 'checkbox') field.checked = Boolean(saved.fields[field.name]);
+          else field.value = String(saved.fields[field.name] ?? '');
+        });
+        if (draftStatus) { draftStatus.textContent = 'Brouillon restauré'; draftStatus.hidden = false; }
+        if (draftClear) draftClear.hidden = false;
+      }
+      if (submitted?.key === draftKey) sessionStorage.removeItem(markerKey);
+    } catch (_error) { /* la saisie reste entièrement fonctionnelle */ }
+    let draftTimer;
+    const saveDraft = () => {
+      window.clearTimeout(draftTimer);
+      draftTimer = window.setTimeout(() => {
+        const fields = Object.fromEntries(draftFields.map((field) => [
+          field.name, field.type === 'checkbox' ? field.checked : field.value,
+        ]));
+        try {
+          if (meaningfulContent()) localStorage.setItem(draftKey, JSON.stringify({ savedAt: Date.now(), fields }));
+          else clearDraft();
+        } catch (_error) { /* un quota local ne bloque jamais l’envoi */ }
+      }, 500);
+    };
+    form.addEventListener('input', saveDraft);
+    form.addEventListener('change', saveDraft);
+    form.addEventListener('submit', () => {
+      try { sessionStorage.setItem(markerKey, JSON.stringify({ key: draftKey, at: Date.now() })); } catch (_error) { /* sans effet */ }
+    });
+    form.addEventListener('alchimie:draft-sent', () => {
+      clearDraft();
+      try { sessionStorage.removeItem(markerKey); } catch (_error) { /* sans effet */ }
+    });
+    draftClear?.addEventListener('click', () => {
+      clearDraft();
+      draftFields.forEach((field) => {
+        if (field.type === 'checkbox') field.checked = false;
+        else field.value = '';
+      });
+      input.focus();
+    });
+  }
+
+  const mentionInput = input.matches('[data-mention-enabled]') ? input : null;
+  if (mentionInput) {
+    const suggestions = document.createElement('div');
+    suggestions.className = 'mention-suggestions';
+    suggestions.hidden = true;
+    suggestions.setAttribute('role', 'listbox');
+    suggestions.setAttribute('aria-label', 'Suggestions de membres');
+    mentionInput.parentElement.appendChild(suggestions);
+    let mentionStart = -1;
+    let activeIndex = 0;
+    let requestController = null;
+    let debounceTimer = null;
+
+    const closeMentions = () => {
+      suggestions.hidden = true;
+      suggestions.replaceChildren();
+      mentionStart = -1;
+      activeIndex = 0;
+    };
+    const selectMention = (username) => {
+      if (mentionStart < 0) return;
+      mentionInput.setRangeText(`@${username} `, mentionStart, mentionInput.selectionStart, 'end');
+      mentionInput.dispatchEvent(new Event('input', { bubbles: true }));
+      closeMentions();
+      mentionInput.focus();
+    };
+    const renderSuggestions = (users) => {
+      suggestions.replaceChildren();
+      users.forEach((user, index) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = `mention-suggestion role-name-${user.role}`;
+        button.setAttribute('role', 'option');
+        button.setAttribute('aria-selected', String(index === activeIndex));
+        const avatar = document.createElement('img');
+        avatar.src = user.avatar_url || '/images/default-avatar.jpeg';
+        avatar.alt = '';
+        const label = document.createElement('span');
+        label.textContent = `@${user.username}`;
+        button.append(avatar, label);
+        button.addEventListener('mousedown', (event) => event.preventDefault());
+        button.addEventListener('click', () => selectMention(user.username));
+        suggestions.appendChild(button);
+      });
+      suggestions.hidden = users.length === 0;
+    };
+    const updateMentions = () => {
+      window.clearTimeout(debounceTimer);
+      const beforeCursor = mentionInput.value.slice(0, mentionInput.selectionStart);
+      const match = beforeCursor.match(/(^|\s)@([A-Za-z0-9_-]{1,20})$/);
+      if (!match) { closeMentions(); return; }
+      mentionStart = mentionInput.selectionStart - match[2].length - 1;
+      const query = match[2];
+      debounceTimer = window.setTimeout(async () => {
+        requestController?.abort();
+        requestController = new AbortController();
+        try {
+          const response = await fetch(`/api/utilisateurs/suggestions?q=${encodeURIComponent(query)}`, {
+            headers: { Accept: 'application/json' }, signal: requestController.signal, cache: 'no-store',
+          });
+          if (!response.ok) return closeMentions();
+          const payload = await response.json();
+          activeIndex = 0;
+          renderSuggestions(payload.users || []);
+        } catch (error) { if (error.name !== 'AbortError') closeMentions(); }
+      }, 160);
+    };
+    mentionInput.addEventListener('input', updateMentions);
+    mentionInput.addEventListener('click', updateMentions);
+    mentionInput.addEventListener('keydown', (event) => {
+      if (suggestions.hidden) return;
+      const buttons = [...suggestions.querySelectorAll('button')];
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        activeIndex = (activeIndex + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
+        buttons.forEach((button, index) => button.setAttribute('aria-selected', String(index === activeIndex)));
+      } else if (event.key === 'Enter' || event.key === 'Tab') {
+        if (buttons[activeIndex]) { event.preventDefault(); buttons[activeIndex].click(); }
+      } else if (event.key === 'Escape') closeMentions();
+    });
+    mentionInput.addEventListener('blur', () => window.setTimeout(closeMentions, 120));
+  }
+
   function replaceSelection(before, after = before) {
     const start = input.selectionStart;
     const end = input.selectionEnd;

@@ -12,6 +12,7 @@ const {
   subscribePrivateMessages,
   subscribePublicTyping,
   subscribePrivateTyping,
+  subscribeNotifications,
 } = require('../utils/realtime');
 
 const router = express.Router();
@@ -180,6 +181,9 @@ router.get('/flux/messages', (req, res) => {
       active: event.active,
     });
   });
+  const unsubscribeNotifications = subscribeNotifications((event) => {
+    if (event.userId === userId) sendEvent(res, { kind: 'notification' });
+  });
   const heartbeat = setInterval(() => {
     const user = db.prepare('SELECT is_banned FROM users WHERE id = ?').get(userId);
     if (!user || user.is_banned) {
@@ -196,6 +200,7 @@ router.get('/flux/messages', (req, res) => {
     clearInterval(heartbeat);
     unsubscribe();
     unsubscribeTyping();
+    unsubscribeNotifications();
     releaseConnection(connectionKey);
   };
   const cleanup = stopStreamAfter(res, cleanupResources);

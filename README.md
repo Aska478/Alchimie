@@ -77,6 +77,10 @@ BACKUP_DIR=/var/lib/avebar/backups
 Génère séparément `SESSION_SECRET`, `SECURITY_LOG_KEY` et
 `DATA_ENCRYPTION_KEY`. Ne réutilise jamais un mot de passe pour une clé.
 Renseigne aussi un SMTP réel, `ADMIN_EMAIL` et toutes les mentions légales.
+Avant l’ouverture, configure SPF, DKIM et DMARC chez le fournisseur du domaine
+expéditeur. Le forum fournit aussi `npm run email:check` : il vérifie la
+connexion/authentification SMTP puis envoie un message de contrôle à
+`EMAIL_TEST_TO` ou, à défaut, à `ADMIN_EMAIL`.
 
 ### 2.3 Lancer avec systemd
 
@@ -149,6 +153,8 @@ sudo -u avebar env DOTENV_CONFIG_PATH=/etc/avebar/avebar.env \
   node -r dotenv/config scripts/security-check.js
 sudo -u avebar env DOTENV_CONFIG_PATH=/etc/avebar/avebar.env \
   node -r dotenv/config scripts/performance-check.js
+sudo -u avebar env DOTENV_CONFIG_PATH=/etc/avebar/avebar.env \
+  node -r dotenv/config scripts/email-check.js
 AUDIT_BASE_URL=https://votre-domaine.fr npm run audit:http
 ```
 

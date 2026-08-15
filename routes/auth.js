@@ -58,6 +58,18 @@ const registrationLimiter = rateLimit({
     res.status(429).send('Trop de demandes d’inscription. Réessaie plus tard.');
   },
 });
+const verificationResendLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 4,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (req, res) => res.status(429).render('auth/resend-verification', {
+    error: 'Trop de demandes. Réessaie dans une heure.',
+    success: false,
+    oldUsername: String(req.body?.username || '').trim(),
+    oldEmail: String(req.body?.email || '').trim(),
+  }),
+});
 
 router.get('/inscription', (req, res) => {
   if (req.user) return res.redirect('/');
@@ -96,7 +108,7 @@ router.post('/inscription', registrationLimiter, async (req, res, next) => {
   if (already) {
     // Réponse volontairement identique : elle ne confirme ni l'existence du
     // pseudo, ni celle de l'adresse e-mail, et ne remplace pas un jeton en cours.
-    return res.render('auth/check-email', { email, developmentUrl: null });
+    return res.render('auth/check-email', { email, username, developmentUrl: null });
   }
 
   const token = crypto.randomBytes(32).toString('hex');
@@ -112,7 +124,7 @@ router.post('/inscription', registrationLimiter, async (req, res, next) => {
     ).run(username, protectedEmail.encrypted, protectedEmail.lookup, passwordHash, color, tokenHash);
   } catch (error) {
     if (error.code && String(error.code).startsWith('SQLITE_CONSTRAINT')) {
-      return res.render('auth/check-email', { email, developmentUrl: null });
+      return res.render('auth/check-email', { email, username, developmentUrl: null });
     }
     throw error;
   }
@@ -127,7 +139,7 @@ router.post('/inscription', registrationLimiter, async (req, res, next) => {
       siteName: res.locals.siteName,
     });
     return res.render('auth/check-email', {
-      email,
+      email, username,
       developmentUrl: process.env.NODE_ENV === 'production' ? null : delivery.developmentUrl,
     });
   } catch (error) {
@@ -135,6 +147,60 @@ router.post('/inscription', registrationLimiter, async (req, res, next) => {
     db.prepare('DELETE FROM pending_registrations WHERE token_hash = ?').run(tokenHash);
     return renderError("Le message de validation n'a pas pu être envoyé. Réessaie plus tard.");
   }
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.get('/renvoyer-validation', (req, res) => {
+  if (req.user) return res.redirect('/');
+  return res.render('auth/resend-verification', {
+    error: null,
+    success: false,
+    oldUsername: String(req.query.username || '').trim().slice(0, 20),
+    oldEmail: String(req.query.email || '').trim().slice(0, 254),
+  });
+});
+
+router.post('/renvoyer-validation', verificationResendLimiter, async (req, res, next) => {
+  try {
+    const username = String(req.body.username || '').trim().slice(0, 20);
+    const email = String(req.body.email || '').trim().toLowerCase().slice(0, 254);
+    const genericResult = {
+      error: null, success: true, oldUsername: username, oldEmail: email,
+    };
+    if (!/^[a-zA-Z0-9_-]{3,20}$/.test(username) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.render('auth/resend-verification', genericResult);
+    }
+    const pending = db.prepare(
+      `SELECT * FROM pending_registrations
+       WHERE username = ? COLLATE NOCASE AND email_lookup_hash = ? AND expires_at > datetime('now')`
+    ).get(username, lookupHash(email, 'user-email'));
+    if (!pending) return res.render('auth/resend-verification', genericResult);
+
+    const token = crypto.randomBytes(32).toString('hex');
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    db.prepare(
+      "UPDATE pending_registrations SET token_hash = ?, expires_at = datetime('now', '+24 hours') WHERE id = ?"
+    ).run(tokenHash, pending.id);
+    const baseUrl = (process.env.SITE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+    try {
+      await sendVerificationEmail({
+        email, username: pending.username,
+        verificationUrl: `${baseUrl}/verifier-email?token=${token}`,
+        siteName: res.locals.siteName,
+      });
+    } catch (error) {
+      db.prepare(
+        'UPDATE pending_registrations SET token_hash = ?, expires_at = ? WHERE id = ? AND token_hash = ?'
+      ).run(pending.token_hash, pending.expires_at, pending.id, tokenHash);
+      logSecurityEvent(req, {
+        type: 'verification_email_delivery_failed', severity: 'warning', statusCode: 502,
+        details: 'Nouvelle tentative de livraison du lien de validation refusée par le SMTP',
+      });
+      console.error('[email] Renvoi de validation impossible:', error.message);
+    }
+    return res.render('auth/resend-verification', genericResult);
   } catch (error) {
     return next(error);
   }

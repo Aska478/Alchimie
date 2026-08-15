@@ -1,0 +1,16 @@
+<div class="notification-popover-head"><strong>Notifications</strong><span><%= unreadNotifications %> nouvelle<%= unreadNotifications > 1 ? 's' : '' %></span></div>
+<div class="notification-list">
+  <% recentNotifications.forEach(notification => { %>
+    <article class="notification-item <%= notification.is_read ? '' : 'notification-new' %>" data-notification-id="<%= notification.id %>">
+      <form action="/notifications/<%= notification.id %>/ouvrir" method="POST" class="notification-open-form">
+        <button type="submit" class="notification-open">
+          <%- include('avatar', { imageUrl: notification.actor_avatar_url, imageClass: 'mini-avatar mini-avatar-image notification-avatar', altText: '', sanction: notification.actor_active_sanction, sanctionUntil: notification.actor_sanction_ends_at, wrapperClass: 'avatar-status-notification' }) %>
+          <span><strong class="role-name-<%= notification.actor_role %>"><%= notification.actor_name %></strong> <%= notification.kind === 'follow' ? 'a publié un message dans le topic suivi' : notification.kind === 'mention' ? 't’a mentionné dans' : 'a répondu à ton message dans' %> « <%= notification.thread_title %> ».<time><%= notification.created_at %></time></span>
+        </button>
+      </form>
+      <button class="notification-delete" type="button" aria-label="Supprimer cette notification" title="Supprimer" data-notification-delete="<%= notification.id %>">×</button>
+    </article>
+  <% }) %>
+  <% if (!recentNotifications.length) { %><p class="notification-empty">Aucune notification récente.</p><% } %>
+</div>
+<% if (unreadNotifications > 0) { %><button class="notification-read-all" type="button" data-notifications-read-all>Tout marquer comme lu</button><% } %>

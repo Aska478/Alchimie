@@ -13,5 +13,14 @@
   </div>
 </section>
 
+<section class="admin-card" id="parametres-titres">
+  <div class="admin-card-head"><div><p class="admin-kicker">Publication</p><h2>Longueur des titres</h2><p>Cette limite s’applique aux nouveaux sujets et aux renommages.</p></div></div>
+  <form action="/admin/parametres/titres" method="POST" class="admin-inline-create">
+    <label for="topic-title-max">Nombre maximal de caractères</label>
+    <input id="topic-title-max" type="number" name="topic_title_max_length" min="<%= topicTitleLimitMin %>" max="<%= topicTitleLimitMax %>" value="<%= topicTitleMaxLength %>" required>
+    <button type="submit">Enregistrer</button>
+  </form>
+</section>
+
 <%- include('shell-end') %>
 <%- include('../partials/footer') %>

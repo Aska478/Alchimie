@@ -229,6 +229,42 @@ CREATE TABLE IF NOT EXISTS site_settings (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS stickers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  image_token TEXT UNIQUE NOT NULL REFERENCES uploaded_images(token) ON DELETE CASCADE,
+  uploader_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  label TEXT NOT NULL,
+  normalized_label TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'retired', 'removed')),
+  usage_count INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS sticker_tags (
+  sticker_id INTEGER NOT NULL REFERENCES stickers(id) ON DELETE CASCADE,
+  tag TEXT NOT NULL,
+  normalized_tag TEXT NOT NULL,
+  PRIMARY KEY (sticker_id, normalized_tag)
+);
+
+CREATE TABLE IF NOT EXISTS sticker_favorites (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  sticker_id INTEGER NOT NULL REFERENCES stickers(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, sticker_id)
+);
+
+CREATE TABLE IF NOT EXISTS sticker_reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  sticker_id INTEGER NOT NULL REFERENCES stickers(id) ON DELETE CASCADE,
+  reporter_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reason TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open', 'resolved', 'dismissed')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(sticker_id, reporter_id)
+);
+
 CREATE TABLE IF NOT EXISTS security_events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   event_type TEXT NOT NULL,
@@ -267,6 +303,9 @@ if (!moderationPasswordSetting) {
 }
 db.prepare(
   `INSERT OR IGNORE INTO site_settings (key, value) VALUES ('unread_tracking_started_at', datetime('now'))`
+).run();
+db.prepare(
+  `INSERT OR IGNORE INTO site_settings (key, value) VALUES ('topic_title_max_length', '60')`
 ).run();
 const moderationPasswordHash = db.prepare(
   "SELECT value FROM site_settings WHERE key = 'moderation_password_hash'"
@@ -392,6 +431,7 @@ CREATE INDEX IF NOT EXISTS idx_moderation_logs_created_at ON moderation_logs(cre
 CREATE INDEX IF NOT EXISTS idx_poll_options_poll ON poll_options(poll_id, position);
 CREATE INDEX IF NOT EXISTS idx_notifications_user_unread ON notifications(user_id, is_read, created_at);
 CREATE INDEX IF NOT EXISTS idx_notifications_user_listing ON notifications(user_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_notifications_user_kind_unread ON notifications(user_id, kind, is_read, id DESC);
 CREATE INDEX IF NOT EXISTS idx_thread_reads_user ON thread_reads(user_id, thread_id);
 CREATE INDEX IF NOT EXISTS idx_thread_follows_thread ON thread_follows(thread_id, user_id);
 CREATE INDEX IF NOT EXISTS idx_online_presence_last_seen ON online_presence(last_seen_at);
@@ -402,6 +442,10 @@ CREATE INDEX IF NOT EXISTS idx_uploaded_images_user_created ON uploaded_images(u
 CREATE INDEX IF NOT EXISTS idx_uploaded_images_conversation ON uploaded_images(conversation_id);
 CREATE INDEX IF NOT EXISTS idx_security_events_created ON security_events(created_at);
 CREATE INDEX IF NOT EXISTS idx_security_events_type_created ON security_events(event_type, created_at);
+CREATE INDEX IF NOT EXISTS idx_stickers_catalog ON stickers(status, usage_count DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_stickers_uploader ON stickers(uploader_id, status, id DESC);
+CREATE INDEX IF NOT EXISTS idx_sticker_tags_search ON sticker_tags(normalized_tag, sticker_id);
+CREATE INDEX IF NOT EXISTS idx_sticker_reports_status ON sticker_reports(status, id DESC);
 `);
 db.pragma('optimize');
 

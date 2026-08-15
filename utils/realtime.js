@@ -56,6 +56,10 @@ function publishPrivateMessage(event) {
   });
 }
 
+function publishNotification(userId) {
+  realtimeBus.emit('notification', { userId: Number(userId) });
+}
+
 function subscribe(eventName, listener) {
   realtimeBus.on(eventName, listener);
   return () => realtimeBus.off(eventName, listener);
@@ -64,6 +68,7 @@ function subscribe(eventName, listener) {
 module.exports = {
   publishPublicMessage,
   publishPrivateMessage,
+  publishNotification,
   publishPublicTyping: (event) => publishTyping('public', event),
   publishPrivateTyping: (event) => publishTyping('private', event),
   getActivePublicTypers: (threadId) => getActiveTypers('public', threadId),
@@ -72,4 +77,5 @@ module.exports = {
   subscribePrivateMessages: (listener) => subscribe('private-message', listener),
   subscribePublicTyping: (listener) => subscribe('public-typing', listener),
   subscribePrivateTyping: (listener) => subscribe('private-typing', listener),
+  subscribeNotifications: (listener) => subscribe('notification', listener),
 };
