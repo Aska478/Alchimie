@@ -38,6 +38,7 @@
 .glyphicon-pushpin::before { content: "\e146"; }
 .glyphicon-upload::before { content: "\e027"; }
 .glyphicon-picture::before { content: "\e060"; }
+.glyphicon-tags::before { content: "\e042"; }
 .glyphicon-hdd::before { content: "\e121"; }
 .glyphicon-list-alt::before { content: "\e032"; }
 .glyphicon-stats::before { content: "\e185"; }
@@ -411,13 +412,14 @@ button, input, textarea, select { font: inherit; }
 .composer-heading h1 { margin: 0; font-size: 30px; }
 .composer-heading h2 { margin: 0; font-size: 26px; }
 .composer-pencil { color: #dce6f1; font-size: 28px; transform: rotate(-9deg); }
-.topic-composer { display: grid; gap: 11px; }
+.topic-composer { min-width: 0; display: grid; grid-template-columns: minmax(0,1fr); gap: 11px; }
+.topic-composer > * { min-width: 0; max-width: 100%; }
 .topic-composer > label { color: #dfe5eb; font-size: 16px; font-weight: 800; }
-.composer-title { width: 100%; padding: 14px 16px; color: var(--text); background: #343e4a; border: 1px solid #151c23; border-radius: 8px; outline: none; font-size: 17px; }
+.composer-title { width: 100%; min-width: 0; max-width: 100%; padding: 14px 16px; color: var(--text); background: #343e4a; border: 1px solid #151c23; border-radius: 8px; outline: none; font-size: 17px; }
 .composer-title:focus, .editor-frame:focus-within { border-color: #82acd8; box-shadow: 0 0 0 3px rgba(130,172,216,.12); }
 .composer-title::placeholder, .editor-frame textarea::placeholder { color: #aeb8c4; }
-.editor-frame { margin-top: 10px; overflow: visible; border: 1px solid #161d24; border-radius: 10px; background: #343e4a; transition: border-color .15s, box-shadow .15s; }
-.editor-toolbar { min-height: 58px; display: flex; align-items: center; gap: 5px; padding: 8px 12px; border-radius: 9px 9px 0 0; background: #1d252e; border-bottom: 1px solid #3c4855; }
+.editor-frame { width: 100%; min-width: 0; max-width: 100%; margin-top: 10px; overflow: visible; border: 1px solid #161d24; border-radius: 10px; background: #343e4a; transition: border-color .15s, box-shadow .15s; }
+.editor-toolbar { min-width: 0; min-height: 58px; display: flex; align-items: center; flex-wrap: wrap; gap: 5px; padding: 8px 12px; border-radius: 9px 9px 0 0; background: #1d252e; border-bottom: 1px solid #3c4855; }
 .editor-toolbar button { width: 40px; height: 40px; display: grid; place-items: center; color: #aab4bf; background: transparent; border: 1px solid transparent; border-radius: 7px; cursor: pointer; font-family: Georgia, serif; font-size: 20px; }
 .editor-toolbar button:hover, .editor-toolbar button:focus-visible { color: #f1f5f8; background: #33404d; border-color: #47596b; outline: none; }
 .editor-emoji-picker { position: relative; }
@@ -460,7 +462,7 @@ button, input, textarea, select { font: inherit; }
 .editor-toolbar .risibank-tool span { display: grid; place-items: center; width: 25px; height: 25px; border: 1px solid #78a9da; border-radius: 7px; color: #d8eaff; background: #314a63; }
 .editor-frame textarea { display: block; width: 100%; min-height: 310px; padding: 15px 16px; color: var(--text); background: #343e4a; border: 0; border-radius: 0 0 9px 9px; outline: none; resize: vertical; font-family: inherit; font-size: 16px; line-height: 1.55; }
 .inline-topic-composer .editor-frame textarea { height: 180px; min-height: 160px; }
-.composer-actions { display: flex; gap: 8px; margin-top: 10px; }
+.composer-actions { min-width: 0; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .composer-actions .btn { min-width: 120px; padding: 11px 17px; font-size: 15px; }
 .editor-preview { margin-top: 6px; padding: 18px; overflow-wrap: anywhere; border: 1px solid #506277; border-radius: 10px; background: #1d2630; }
 .editor-preview[hidden] { display: none; }
@@ -1507,7 +1509,7 @@ button, input, textarea, select { font: inherit; }
 .draft-clear { align-self: center; border: 0; background: transparent; color: #9dacbd; font: inherit; font-size: 9px; text-decoration: underline; cursor: pointer; }
 .mobile-composer-fab { display: none; }
 
-.native-sticker-tool > .glyphicon { font-size: 15px; }
+.native-sticker-tool > .glyphicon { color: #b9d9ff; font-size: 17px; }
 .native-sticker-picker, .avatar-cropper { position: fixed; z-index: 1200; inset: 0; display: grid; place-items: center; padding: 18px; background: rgba(4,9,14,.78); backdrop-filter: blur(3px); }
 .native-sticker-picker[hidden], .avatar-cropper[hidden] { display: none; }
 .native-sticker-panel { width: min(760px, 100%); max-height: min(760px, calc(100dvh - 36px)); display: flex; flex-direction: column; overflow: hidden; border: 1px solid #4b6178; border-radius: 14px; background: #192532; box-shadow: 0 24px 70px rgba(0,0,0,.55); }

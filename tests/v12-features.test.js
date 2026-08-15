@@ -78,6 +78,15 @@ test('native sticker tags are normalized and removed stickers stop rendering', (
   assert.match(formatPostBody(`[sticker]/media/${token}[/sticker]`), /Sticker indisponible/);
 });
 
+test('topic composers stay constrained and native stickers use a distinct pictogram', () => {
+  const stylesheet = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'style.css'), 'utf8');
+  const toolbar = fs.readFileSync(path.join(__dirname, '..', 'views', 'partials', 'editor-toolbar.ejs'), 'utf8');
+  assert.match(stylesheet, /\.topic-composer \{ min-width: 0;[^}]*grid-template-columns: minmax\(0,1fr\)/);
+  assert.match(stylesheet, /\.editor-frame \{ width: 100%; min-width: 0; max-width: 100%/);
+  assert.match(stylesheet, /\.editor-toolbar \{ min-width: 0;[^}]*flex-wrap: wrap/);
+  assert.match(toolbar, /data-editor-native-stickers[^>]*>[\s\S]*?glyphicon-tags/);
+});
+
 test('SMTP delivery requires a complete sender and enforces modern TLS', () => {
   const previous = Object.fromEntries(
     ['SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURE', 'SMTP_USER', 'SMTP_PASS', 'MAIL_FROM']
