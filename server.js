@@ -89,7 +89,7 @@ app.use(
         styleSrcAttr: ["'unsafe-inline'"],
         scriptSrc: ["'self'"],
         scriptSrcAttr: ["'none'"],
-        imgSrc: ["'self'", 'data:', 'https:'],
+        imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
         fontSrc: ["'self'"],
         connectSrc: ["'self'"],
         mediaSrc: ["'self'"],
